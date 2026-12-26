@@ -101,7 +101,7 @@ export default function DashboardScreen() {
   const totalPurchaseBasis = activeItems.reduce((sum, item) => sum + (item.purchasePrice || 0), 0);
   const totalGainLoss = portfolio.totalValue - totalPurchaseBasis;
   const gainLossIsPositive = totalGainLoss >= 0;
-  const hasCostBasis = totalPurchaseBasis > 0;
+  const hasCostBasis = !!rateData && totalPurchaseBasis > 0;
   const ratePerGram24K = rateData
     ? rateData.pricePerGramUSD_24K * CURRENCY_RATES[settings.currency]
     : null;
@@ -172,7 +172,7 @@ export default function DashboardScreen() {
             <UpdatedValue value={balance} hidden={settings.privacyMode}>
               <Text style={styles.portfolioValue} numberOfLines={1} adjustsFontSizeToFit>{balance}</Text>
             </UpdatedValue>
-            {activeItems.length > 0 && !settings.privacyMode ? (
+            {activeItems.length > 0 && rateData && !settings.privacyMode ? (
               <View style={styles.changeRow}>
                 {isPositive ? <TrendingUp size={16} color="#FFF6D1" /> : <TrendingDown size={16} color="#FFE1D9" />}
                 <Text style={[styles.changeText, { color: isPositive ? '#FFF6D1' : '#FFE1D9' }]}>
@@ -183,7 +183,7 @@ export default function DashboardScreen() {
             ) : (
               <View style={styles.changeRow}>
                 <LockKeyhole size={13} color="#FFF5ED" />
-                <Text style={styles.changePeriod}>{settings.privacyMode ? 'Values hidden' : 'Stored on this device'}</Text>
+                <Text style={styles.changePeriod}>{settings.privacyMode ? 'Values hidden' : !rateData ? 'Price unavailable' : 'Stored on this device'}</Text>
               </View>
             )}
           </LinearGradient>
@@ -240,13 +240,13 @@ export default function DashboardScreen() {
                 </View>
               )}
               <Text style={styles.recentItemMeta}>
-                {rateData?.sourceLabel ?? 'Awaiting rate'}{jewelleryQuote !== null ? ' · Metal value only' : ''}
+                {rateData?.sourceLabel ?? 'Price unavailable'}{jewelleryQuote !== null ? ' · Metal value only' : ''}
               </Text>
             </View>
             <ChevronRight size={16} color={Colors.textTertiary} />
           </SoftPress>
 
-          {activeItems.length > 0 && <AssetMixChart categoryMix={categoryMix} totalValue={portfolio.totalValue} />}
+          {activeItems.length > 0 && rateData && <AssetMixChart categoryMix={categoryMix} totalValue={portfolio.totalValue} />}
 
           {recentItems.length > 0 && (
             <View style={styles.section}>
@@ -443,7 +443,7 @@ function RecentItemRow({
           {privacyMode ? '••••' : formatCurrency(value, currency)}
         </Text>
         <Text style={[styles.recentItemChange, isPositive ? styles.changeTextGreen : styles.changeTextRed]}>
-          {privacyMode ? '' : (isPositive ? '+' : '') + change.toFixed(2)}
+          {privacyMode || !rates ? '' : (isPositive ? '+' : '') + change.toFixed(2)}
         </Text>
       </View>
     </SoftPress>

@@ -6,7 +6,7 @@ import { buildMetalPriceHistoricalUrl, buildMetalPriceLatestUrl } from '@/config
 const RATE_CACHE_KEY = 'sonakeep_gold_rate_cache_v2';
 const FETCH_TIMEOUT_MS = 10000;
 
-type GoldRateSource = 'live' | 'cache' | 'fallback';
+type GoldRateSource = 'live' | 'cache';
 
 export interface CachedGoldRate {
   date: string;
@@ -112,42 +112,12 @@ async function fetchWithTimeout(url: string): Promise<Response> {
 
 export async function getHistoricalGoldRate(date: string): Promise<GoldRateResult> {
   const apiUrl = buildMetalPriceHistoricalUrl(date);
-  if (!apiUrl) {
-    const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
-    return buildResult(fallback, null, 'fallback', 'API key missing');
-  }
-
-  try {
-    console.log(`[GoldRateService] Fetching historical gold rate for ${date}...`);
-    const response = await fetchWithTimeout(apiUrl);
-
-    if (!response.ok) {
-      const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
-      return buildResult(fallback, null, 'fallback', `Historical API HTTP ${response.status}`);
-    }
-
-    const data = await response.json();
-    const payload = data as { success?: unknown };
-    if (payload.success === false) {
-      const failure = getApiErrorLabel(data);
-      console.warn(`[GoldRateService] Historical ${failure.label}: ${failure.message}`);
-      const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
-      return buildResult(fallback, null, 'fallback', failure.label);
-    }
-
-    const pricePerOunceUSD = parsePricePerOunceUSD(data);
-    if (!pricePerOunceUSD) {
-      const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
-      return buildResult(fallback, null, 'fallback', 'Historical API response invalid');
-    }
-
-    const historical = buildCachedRate(pricePerOunceUSD, date, new Date().toISOString());
-    return buildResult(historical, null, 'live', 'Historical month-end rate');
-  } catch (e) {
-    console.error('[GoldRateService] Historical API fetch failed:', e);
-    const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
-    return buildResult(fallback, null, 'fallback', 'Historical API fetch failed');
-  }
+  if (!apiUrl) throw new Error('Historical prices unavailable');
+  const response = await fetchWithTimeout(apiUrl);
+  if (!response.ok) throw new Error('Historical lookup failed');
+  const price = parsePricePerOunceUSD(await response.json());
+  if (!price) throw new Error('Invalid historical quote');
+  return buildResult(buildCachedRate(price, date), null, 'live', 'Historical rate');
 }
 
 function getApiErrorLabel(data: unknown): FetchFailure {
@@ -248,7 +218,7 @@ function buildCachedRate(pricePerOunceUSD: number, date: string, fetchedAt = new
   };
 }
 
-const FALLBACK_PRICE_PER_OUNCE = 5000.0;
+
 
 export interface GoldRateResult {
   rates: Record<GoldPurity, number>;
@@ -316,8 +286,7 @@ export async function getGoldRates(options: { forceRefresh?: boolean } = {}): Pr
   }
 
   console.log('[GoldRateService] No cache, no API. Using fallback rate.');
-  const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, todayStr, '');
-  return buildResult(fallback, null, 'fallback', apiFetch.failure?.label);
+  throw new Error('No verified gold price available');
 }
 
 function computeDailyChange(

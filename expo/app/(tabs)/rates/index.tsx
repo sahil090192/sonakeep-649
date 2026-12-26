@@ -21,7 +21,7 @@ export default function RatesScreen() {
 
   const currencyRate = CURRENCY_RATES[settings.currency];
   const getRateDisplay = (purity: GoldPurity) => {
-    const baseRate = liveRates ? liveRates[purity] : 0;
+    const baseRate = liveRates ? liveRates[purity] : Number.NaN;
     if (settings.weightUnit === 'grams') {
       return baseRate * currencyRate;
     }
@@ -89,7 +89,7 @@ export default function RatesScreen() {
                 ? 'Latest market price.'
                 : rateData.source === 'cache'
                   ? 'Showing the last saved price.'
-                  : 'Estimated price. Live data is unavailable.'}
+                  : 'No verified price available.'}
             </Text>
           </View>
         )}
@@ -174,7 +174,7 @@ export default function RatesScreen() {
 
         <View style={styles.disclaimer}>
           <Text style={styles.disclaimerText}>
-            Rates refresh at most once per day on app open. Purity-specific prices are derived from the 24K spot price using purity factors, and the app may temporarily fall back to cached or built-in values when live data is unavailable.
+            Metal value only. A dash means no verified price is available.
           </Text>
         </View>
       </ScrollView>

@@ -21,7 +21,7 @@ export function getItemCurrentValue(
   liveRates?: Record<GoldPurity, number>
 ): number {
   const weightInGrams = getWeightInGrams(item);
-  const rateUSD = liveRates ? liveRates[item.purity] : 0;
+  const rateUSD = liveRates ? liveRates[item.purity] : Number.NaN;
   const currencyRate = CURRENCY_RATES[currency];
   return weightInGrams * rateUSD * currencyRate;
 }
@@ -87,6 +87,7 @@ export function calculatePortfolio(
 }
 
 export function formatCurrency(amount: number, currency: Currency): string {
+  if (!Number.isFinite(amount)) return '—';
   const symbols: Record<Currency, string> = { USD: '$', INR: '₹', AED: 'د.إ' };
   const symbol = symbols[currency];
 

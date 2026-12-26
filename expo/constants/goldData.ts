@@ -25,20 +25,6 @@ export const WEIGHT_UNITS: { value: WeightUnit; label: string; abbr: string }[] 
   { value: 'ounces', label: 'Troy Ounces', abbr: 'oz' },
 ];
 
-export const GOLD_RATES_PER_GRAM_USD: Record<GoldPurity, number> = {
-  '24K': 92.50,
-  '22K': 84.77,
-  '18K': 69.38,
-  '14K': 53.95,
-};
-
-export const GOLD_RATE_CHANGES: Record<GoldPurity, { change: number; percent: number }> = {
-  '24K': { change: 1.23, percent: 1.35 },
-  '22K': { change: 1.13, percent: 1.35 },
-  '18K': { change: 0.92, percent: 1.34 },
-  '14K': { change: 0.72, percent: 1.35 },
-};
-
 export const CURRENCY_RATES: Record<Currency, number> = {
   USD: 1,
   INR: 94.25,

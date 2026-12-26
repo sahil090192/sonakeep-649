@@ -195,7 +195,7 @@ export default function ItemDetailScreen() {
                 {settings.privacyMode ? '••••••' : formatCurrency(currentValue, settings.currency)}
               </Text>
             </View>
-            <View style={styles.valueRight}>
+            {liveRates && !settings.privacyMode && <View style={styles.valueRight}>
               <View style={[styles.changeBadge, isPositive ? styles.changeBadgeGreen : styles.changeBadgeRed]}>
                 {isPositive ? <TrendingUp size={12} color={Colors.green} /> : <TrendingDown size={12} color={Colors.red} />}
                 <Text style={[styles.changeVal, isPositive ? { color: Colors.green } : { color: Colors.red }]}>
@@ -203,9 +203,9 @@ export default function ItemDetailScreen() {
                 </Text>
               </View>
               <Text style={styles.changeSub}>24h change</Text>
-            </View>
+            </View>}
           </View>
-          {item.purchasePrice > 0 && (
+          {liveRates && !settings.privacyMode && item.purchasePrice > 0 && (
             <View style={styles.gainRow}>
               <Text style={styles.gainLabel}>Total P/L from purchase</Text>
               <Text style={[styles.gainValue, gainLoss >= 0 ? { color: Colors.green } : { color: Colors.red }]}>
