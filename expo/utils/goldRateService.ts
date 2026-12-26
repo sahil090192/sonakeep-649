@@ -67,8 +67,8 @@ async function saveCache(store: RateCacheStore): Promise<void> {
   }
 }
 
-function isReasonableSpotPrice(pricePerOunceUSD: number): boolean {
-  return Number.isFinite(pricePerOunceUSD) && pricePerOunceUSD > 1000 && pricePerOunceUSD < 10000;
+function isReasonableSpotPrice(price: number): boolean {
+  return Number.isFinite(price) && price > 0;
 }
 
 function parsePricePerOunceUSD(data: unknown): number | null {

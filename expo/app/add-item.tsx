@@ -82,7 +82,9 @@ export default function AddItemScreen() {
   const currentDate = new Date();
   const currentMonthIndex = currentDate.getMonth();
   const currentYear = currentDate.getFullYear();
-  const monthEndDate = getMonthEndDate(selectedYear, selectedMonth);
+  const day = [currentYear, String(currentMonthIndex + 1).padStart(2, '0'), String(currentDate.getDate()).padStart(2, '0')].join('-');
+  const monthEndDate = selectedYear === currentYear && selectedMonth === currentMonthIndex
+    ? day : getMonthEndDate(selectedYear, selectedMonth);
   const effectivePurchaseDate = useExactDate && purchaseDate.trim() ? purchaseDate.trim() : monthEndDate;
 
   const handleSave = () => {
@@ -94,7 +96,7 @@ export default function AddItemScreen() {
       Alert.alert('Required', 'Please enter a valid weight');
       return;
     }
-    if (useExactDate && purchaseDate.trim() && !isValidIsoDate(purchaseDate.trim())) {
+    if (useExactDate && !isValidIsoDate(purchaseDate.trim())) {
       Alert.alert('Check date', 'Use YYYY-MM-DD for an exact purchase date, or switch back to month and year.');
       return;
     }
@@ -130,7 +132,7 @@ export default function AddItemScreen() {
       Alert.alert('Weight first', 'Add the item weight so SonaKeep can estimate the cost basis.');
       return;
     }
-    if (useExactDate && purchaseDate.trim() && !isValidIsoDate(purchaseDate.trim())) {
+    if (useExactDate && !isValidIsoDate(purchaseDate.trim())) {
       Alert.alert('Check date', 'Use YYYY-MM-DD for an exact purchase date, or estimate from month and year.');
       return;
     }
