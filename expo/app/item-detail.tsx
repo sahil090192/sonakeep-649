@@ -30,9 +30,10 @@ import {
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useGold, useItemById } from '@/contexts/GoldContext';
-import { formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
+import { getHistoricalGoldRate } from '@/utils/goldRateService';
+import { basisIn, formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
 import { CATEGORIES, PURITIES } from '@/constants/goldData';
-import { GoldPurity, GoldCategory } from '@/types/gold';
+import { Currency, GoldPurity, GoldCategory } from '@/types/gold';
 
 export default function ItemDetailScreen() {
   const insets = useSafeAreaInsets();
@@ -48,6 +49,7 @@ export default function ItemDetailScreen() {
   const [editCategory, setEditCategory] = useState<GoldCategory>('jewelry');
   const [editLocation, setEditLocation] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editCurrency, setEditCurrency] = useState<Currency>();
   const [editPurchasePrice, setEditPurchasePrice] = useState('');
 
   React.useEffect(() => {
@@ -59,6 +61,7 @@ export default function ItemDetailScreen() {
       setEditLocation(item.location);
       setEditNotes(item.notes);
       setEditPurchasePrice(String(item.purchasePrice));
+      setEditCurrency(item.purchaseCurrency);
     }
   }, [item]);
 
@@ -81,8 +84,9 @@ export default function ItemDetailScreen() {
   const dailyChange = getItemDailyChange(item, settings.currency, dailyChangePerGram24K);
   const isPositive = dailyChange >= 0;
   const catInfo = CATEGORIES.find((c) => c.value === item.category);
-  const gainLoss = currentValue - item.purchasePrice;
-  const gainLossPercent = item.purchasePrice > 0 ? (gainLoss / item.purchasePrice) * 100 : 0;
+  const basis = basisIn(item, settings.currency);
+  const gainLoss = currentValue - (basis ?? 0);
+  const gainLossPercent = basis ? (gainLoss / basis) * 100 : 0;
 
   const handleDelete = () => {
     Alert.alert(
@@ -109,6 +113,13 @@ export default function ItemDetailScreen() {
       return;
     }
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const amount = Number(editPurchasePrice);
+    if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(Number(editWeight)) || Number(editWeight) <= 0)
+      return Alert.alert('Check weight and price');
+    if (amount && !editCurrency) return Alert.alert('Confirm the original purchase currency');
+    const changed = amount !== item.purchasePrice || editCurrency !== item.purchaseCurrency;
+    if (item.basisSource === 'estimate' && !changed && (Number(editWeight) !== item.weight || editPurity !== item.purity))
+      return Alert.alert('Estimate no longer valid', 'Clear the estimated price or replace it with your receipt.');
     updateItem(item.id, {
       name: editName.trim(),
       weight: Number(editWeight) || item.weight,
@@ -116,7 +127,10 @@ export default function ItemDetailScreen() {
       category: editCategory,
       location: editLocation.trim(),
       notes: editNotes.trim(),
-      purchasePrice: Number(editPurchasePrice) || 0,
+      purchasePrice: amount,
+      purchaseCurrency: editCurrency,
+      basisSource: changed ? 'confirmed' : item.basisSource,
+      quoteDate: changed && !item.purchaseFx ? undefined : item.quoteDate,
     });
     setIsEditing(false);
   };
@@ -205,7 +219,7 @@ export default function ItemDetailScreen() {
               <Text style={styles.changeSub}>vs prior UTC close</Text>
             </View>}
           </View>
-          {liveRates && !settings.privacyMode && item.purchasePrice > 0 && (
+          {liveRates && !settings.privacyMode && basis !== null && (
             <View style={styles.gainRow}>
               <Text style={styles.gainLabel}>Total P/L from purchase</Text>
               <Text style={[styles.gainValue, gainLoss >= 0 ? { color: Colors.green } : { color: Colors.red }]}>
@@ -231,6 +245,14 @@ export default function ItemDetailScreen() {
                 />
               </View>
               <View style={styles.editRow}>
+                <Text style={styles.editLabel}>ORIGINAL CURRENCY</Text>
+                <View style={{ flexDirection: 'row', gap: 20 }}>
+                  {(['USD', 'INR', 'AED'] as const).map(c => (
+                    <TouchableOpacity key={c} onPress={() => setEditCurrency(c)} style={{ paddingVertical: 10 }}>
+                      <Text>{editCurrency === c ? '✓ ' : ''}{c}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
                 <Text style={styles.editLabel}>PURCHASE PRICE</Text>
                 <TextInput
                   style={styles.editInput}
@@ -264,8 +286,21 @@ export default function ItemDetailScreen() {
             <>
               <DetailRow icon={<Weight size={16} color={Colors.gold} />} label="Weight" value={formatWeight(item.weight, item.weightUnit)} />
               <DetailRow icon={<ShieldCheck size={16} color={Colors.gold} />} label="Purity" value={`${item.purity} (${(PURITIES.find(p => p.value === item.purity)?.factor ?? 0) * 100}%)`} />
-              <DetailRow icon={<Tag size={16} color={Colors.gold} />} label="Purchase Price" value={item.purchasePrice > 0 ? formatCurrency(item.purchasePrice, settings.currency) : 'Not set'} />
-              <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Purchase Date" value={item.purchaseDate || 'Not set'} />
+              <DetailRow icon={<Tag size={16} color={Colors.gold} />} label={item.basisSource === 'estimate' ? 'Metal estimate' : 'Purchase price'} value={settings.privacyMode ? '••••' : !item.purchasePrice ? 'Not set' : item.purchaseCurrency ? formatCurrency(item.purchasePrice, item.purchaseCurrency) : 'Edit to confirm currency'} />
+              <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Purchase Date" value={item.purchasePrecision === 'month' ? item.purchaseDate.slice(0, 7) : item.purchaseDate || 'Not set'} />
+              {!!item.quoteDate && <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Reference close" value={item.quoteDate} />}
+              {!settings.privacyMode && item.purchasePrice > 0 && item.purchaseCurrency && basis === null && (
+                <TouchableOpacity style={{ paddingVertical: 14 }} onPress={async () => {
+                  try {
+                    const q = await getHistoricalGoldRate(item.purchaseDate, item.purchaseCurrency!);
+                    updateItem(item.id, { purchaseFx: q.exchange, quoteDate: item.purchaseDate });
+                  } catch {
+                    Alert.alert('Historical FX unavailable', 'The original amount is preserved. This item is excluded from converted gains.');
+                  }
+                }}>
+                  <Text style={{ color: Colors.action }}>Load purchase-date FX for {item.purchaseDate}</Text>
+                </TouchableOpacity>
+              )}
               <DetailRow icon={<MapPin size={16} color={Colors.gold} />} label="Location" value={item.location || 'Not set'} />
               {item.notes ? <DetailRow icon={<FileText size={16} color={Colors.gold} />} label="Notes" value={item.notes} /> : null}
             </>

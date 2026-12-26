@@ -121,3 +121,13 @@ export function formatWeight(weight: number, unit: WeightUnit): string {
 export function getPurityFactor(purity: GoldPurity): number {
   return PURITIES.find((p) => p.value === purity)?.factor ?? 0.999;
 }
+
+// Missing legacy currency is unknown. Never infer it from today's display preference.
+export function basisIn(item: GoldItem, target: Currency): number | null {
+  const { purchasePrice: amount, purchaseCurrency: source, purchaseFx: fx } = item;
+  if (!source || !Number.isFinite(amount) || amount <= 0) return null;
+  if (source === target) return amount;
+  if (!fx || !(fx[source] > 0 && fx[target] > 0)) return null;
+  const result = amount / fx[source] * fx[target];
+  return Number.isFinite(result) && result > 0 ? result : null;
+}

@@ -71,7 +71,7 @@ function formatted({ quote, previous, expires }: Packet, currency: Currency) {
   const stale = Date.now() - quote.timestamp > 2 * 3600000;
   const delta = previous && !stale ? price - gram(previous) : undefined;
   return {
-    rates, expires, pricePerOunceUSD: quote.oz, fx: fx(quote),
+    rates, expires, exchange: { USD: 1, INR: quote.INR, AED: quote.AED }, pricePerOunceUSD: quote.oz, fx: fx(quote),
     lastUpdated: new Date(quote.timestamp).toISOString(),
     dailyChange: delta,
     dailyChangePercent: previous ? 100 * (price / gram(previous) - 1) : undefined,

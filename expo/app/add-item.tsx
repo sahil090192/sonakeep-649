@@ -19,7 +19,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useGold } from '@/contexts/GoldContext';
 import { CATEGORIES, PURITIES, CURRENCIES, GRAMS_PER_OUNCE } from '@/constants/goldData';
-import { GoldCategory, GoldPurity, GoldItem } from '@/types/gold';
+import { Currency, GoldCategory, GoldPurity, GoldItem } from '@/types/gold';
 import { getHistoricalGoldRate } from '@/utils/goldRateService';
 import { formatCurrency } from '@/utils/calculations';
 
@@ -68,6 +68,9 @@ export default function AddItemScreen() {
   );
   const [weight, setWeight] = useState('');
   const [purity, setPurity] = useState<GoldPurity>('22K');
+  const [currency, setCurrency] = useState<Currency>(settings.currency);
+  const [estimate, setEstimate] = useState<{ key: string; fx: Record<Currency, number> }>();
+  const generation = React.useRef(0);
   const [purchasePrice, setPurchasePrice] = useState('');
   const [purchaseDate, setPurchaseDate] = useState('');
   const [useExactDate, setUseExactDate] = useState(false);
@@ -87,12 +90,26 @@ export default function AddItemScreen() {
     ? day : getMonthEndDate(selectedYear, selectedMonth);
   const effectivePurchaseDate = useExactDate && purchaseDate.trim() ? purchaseDate.trim() : monthEndDate;
 
+  const inputs = JSON.stringify([effectivePurchaseDate, useExactDate, weight, purity, settings.weightUnit, currency]);
+  React.useEffect(() => {
+    generation.current++;
+    setIsEstimatingBasis(false);
+    if (estimate && estimate.key !== inputs) {
+      setPurchasePrice('');
+      setEstimate(undefined);
+      setBasisMessage('Details changed. Estimate again or enter your receipt.');
+    }
+  }, [inputs, estimate]);
+
   const handleSave = () => {
+    if (isEstimatingBasis || (estimate && estimate.key !== inputs)) return;
+    if (!Number.isFinite(Number(purchasePrice)) || Number(purchasePrice) < 0)
+      return Alert.alert('Check price', 'Enter a positive amount or leave it blank.');
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter an item name');
       return;
     }
-    if (!weight.trim() || isNaN(Number(weight)) || Number(weight) <= 0) {
+    if (!weight.trim() || !Number.isFinite(Number(weight)) || Number(weight) <= 0) {
       Alert.alert('Required', 'Please enter a valid weight');
       return;
     }
@@ -115,6 +132,11 @@ export default function AddItemScreen() {
       purity,
       purchasePrice: purchasePrice ? Number(purchasePrice) : 0,
       purchaseDate: effectivePurchaseDate,
+      purchaseCurrency: currency,
+      purchasePrecision: useExactDate ? 'day' : 'month',
+      basisSource: estimate ? 'estimate' : 'receipt',
+      purchaseFx: estimate?.fx,
+      quoteDate: estimate ? effectivePurchaseDate : undefined,
       location: location.trim(),
       photos: [],
       notes: notes.trim(),
@@ -141,26 +163,33 @@ export default function AddItemScreen() {
       return;
     }
 
+    if (purchasePrice && !estimate) {
+      Alert.alert('Receipt entered', 'Clear the manual price first to replace it with an estimate.');
+      return;
+    }
+    const token = ++generation.current;
     const basisDate = effectivePurchaseDate;
     setIsEstimatingBasis(true);
     setBasisMessage(`Looking up gold on ${basisDate}...`);
 
     try {
-      const historicalRate = await getHistoricalGoldRate(basisDate, settings.currency);
+      const historicalRate = await getHistoricalGoldRate(basisDate, currency);
+      if (token !== generation.current) return;
+      setEstimate({ key: inputs, fx: historicalRate.exchange });
       const weightInGrams = settings.weightUnit === 'ounces' ? numericWeight * GRAMS_PER_OUNCE : numericWeight;
       const estimatedPrice = weightInGrams * historicalRate.rates[purity];
       setPurchasePrice(estimatedPrice.toFixed(2));
-      setBasisMessage(`Estimated ${formatCurrency(estimatedPrice, settings.currency)} from ${basisDate} ${purity} gold.`);
+      setBasisMessage(`Estimated ${formatCurrency(estimatedPrice, currency)} from ${basisDate} ${purity} gold.`);
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (error) {
-      console.warn('[AddItem] Historical cost basis estimate failed:', error);
+    } catch {
+      if (token !== generation.current) return;
       setBasisMessage('Could not estimate right now. You can still enter the receipt value manually.');
     } finally {
-      setIsEstimatingBasis(false);
+      if (token === generation.current) setIsEstimatingBasis(false);
     }
   };
 
-  const currencySymbol = CURRENCIES.find((c) => c.value === settings.currency)?.symbol ?? '$';
+  const currencySymbol = CURRENCIES.find((c) => c.value === currency)?.symbol ?? '$';
   const weightAbbr = settings.weightUnit === 'grams' ? 'g' : 'oz';
 
   return (
@@ -276,7 +305,7 @@ export default function AddItemScreen() {
                 <View style={styles.basisIntroText}>
                   <Text style={styles.basisTitle}>Month and year are enough.</Text>
                   <Text style={styles.basisCopy}>
-                    We will use the last day of that month to estimate cost basis from gold pricing.
+                    Estimates use the month-end metal price. For the current month, select an exact date with a published close.
                   </Text>
                 </View>
               </View>
@@ -350,7 +379,7 @@ export default function AddItemScreen() {
                       );
                     })}
                   </View>
-                  <Text style={styles.basisHint}>Using month end: {monthEndDate}</Text>
+                  <Text style={styles.basisHint}>Reference date: {monthEndDate}</Text>
                 </>
               ) : (
                 <>
@@ -382,13 +411,28 @@ export default function AddItemScreen() {
           </View>
 
           <View style={styles.section}>
+            <View style={styles.categoryRow}>
+              {CURRENCIES.map(c => (
+                <TouchableOpacity key={c.value}
+                  style={[styles.categoryChip, currency === c.value && styles.categoryChipActive]}
+                  onPress={() => setCurrency(c.value)}>
+                  <Text>{c.value}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             <Text style={styles.label}>PURCHASE PRICE ({currencySymbol})</Text>
             <TextInput
               style={styles.input}
               placeholder="0.00"
               placeholderTextColor={Colors.textTertiary}
               value={purchasePrice}
-              onChangeText={setPurchasePrice}
+              onChangeText={value => {
+                generation.current++;
+                setIsEstimatingBasis(false);
+                setEstimate(undefined);
+                setPurchasePrice(value);
+                setBasisMessage('Manual purchase amount');
+              }}
               keyboardType="decimal-pad"
             />
             <Text style={styles.fieldNote}>Auto-estimated when possible, editable when you know the actual bill.</Text>
