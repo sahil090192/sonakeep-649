@@ -223,7 +223,7 @@ export default function ItemDetailScreen() {
             <View style={styles.gainRow}>
               <Text style={styles.gainLabel}>Total P/L from purchase</Text>
               <Text style={[styles.gainValue, gainLoss >= 0 ? { color: Colors.green } : { color: Colors.red }]}>
-                {gainLoss >= 0 ? '+' : ''}{formatCurrency(Math.abs(gainLoss), settings.currency)} ({gainLossPercent.toFixed(1)}%)
+                {gainLoss >= 0 ? '+' : '−'}{formatCurrency(Math.abs(gainLoss), settings.currency)} ({gainLossPercent.toFixed(1)}%)
               </Text>
             </View>
           )}
@@ -292,13 +292,13 @@ export default function ItemDetailScreen() {
               {!settings.privacyMode && item.purchasePrice > 0 && item.purchaseCurrency && basis === null && (
                 <TouchableOpacity style={{ paddingVertical: 14 }} onPress={async () => {
                   try {
-                    const q = await getHistoricalGoldRate(item.purchaseDate, item.purchaseCurrency!);
-                    updateItem(item.id, { purchaseFx: q.exchange, quoteDate: item.purchaseDate });
+                    const q = await getHistoricalGoldRate(item.purchaseDate, item.purchaseCurrency!, item.purchasePrecision === 'month');
+                    updateItem(item.id, { purchaseFx: q.exchange, quoteDate: q.lastUpdated.slice(0,10) });
                   } catch {
                     Alert.alert('Historical FX unavailable', 'The original amount is preserved. This item is excluded from converted gains.');
                   }
                 }}>
-                  <Text style={{ color: Colors.action }}>Load purchase-date FX for {item.purchaseDate}</Text>
+                  <Text style={{ color: Colors.action }}>Load historical FX for {item.purchasePrecision === 'month' ? item.purchaseDate.slice(0,7) : item.purchaseDate}</Text>
                 </TouchableOpacity>
               )}
               <DetailRow icon={<MapPin size={16} color={Colors.gold} />} label="Location" value={item.location || 'Not set'} />

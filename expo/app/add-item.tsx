@@ -69,7 +69,7 @@ export default function AddItemScreen() {
   const [weight, setWeight] = useState('');
   const [purity, setPurity] = useState<GoldPurity>('22K');
   const [currency, setCurrency] = useState<Currency>(settings.currency);
-  const [estimate, setEstimate] = useState<{ key: string; fx: Record<Currency, number> }>();
+  const [estimate, setEstimate] = useState<{ key: string; day: string; fx: Record<Currency, number> }>();
   const generation = React.useRef(0);
   const [purchasePrice, setPurchasePrice] = useState('');
   const [purchaseDate, setPurchaseDate] = useState('');
@@ -77,7 +77,7 @@ export default function AddItemScreen() {
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
   const [isEstimatingBasis, setIsEstimatingBasis] = useState(false);
-  const [basisMessage, setBasisMessage] = useState('Month and year are enough. We will use month-end gold pricing for the math.');
+  const [basisMessage, setBasisMessage] = useState('Month and year are enough. We use the last available close in the selected month.');
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
   const [showPurityPicker, setShowPurityPicker] = useState(false);
@@ -136,7 +136,7 @@ export default function AddItemScreen() {
       purchasePrecision: useExactDate ? 'day' : 'month',
       basisSource: estimate ? 'estimate' : 'receipt',
       purchaseFx: estimate?.fx,
-      quoteDate: estimate ? effectivePurchaseDate : undefined,
+      quoteDate: estimate?.day,
       location: location.trim(),
       photos: [],
       notes: notes.trim(),
@@ -173,13 +173,14 @@ export default function AddItemScreen() {
     setBasisMessage(`Looking up gold on ${basisDate}...`);
 
     try {
-      const historicalRate = await getHistoricalGoldRate(basisDate, currency);
+      const historicalRate = await getHistoricalGoldRate(basisDate, currency, !useExactDate);
       if (token !== generation.current) return;
-      setEstimate({ key: inputs, fx: historicalRate.exchange });
+      const reference = historicalRate.lastUpdated.slice(0,10);
+      setEstimate({ key: inputs, day: reference, fx: historicalRate.exchange });
       const weightInGrams = settings.weightUnit === 'ounces' ? numericWeight * GRAMS_PER_OUNCE : numericWeight;
       const estimatedPrice = weightInGrams * historicalRate.rates[purity];
       setPurchasePrice(estimatedPrice.toFixed(2));
-      setBasisMessage(`Estimated ${formatCurrency(estimatedPrice, currency)} from ${basisDate} ${purity} gold.`);
+      setBasisMessage(`Estimated ${formatCurrency(estimatedPrice, currency)} from ${reference} ${purity} gold.`);
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
       if (token !== generation.current) return;
@@ -305,7 +306,7 @@ export default function AddItemScreen() {
                 <View style={styles.basisIntroText}>
                   <Text style={styles.basisTitle}>Month and year are enough.</Text>
                   <Text style={styles.basisCopy}>
-                    Estimates use the month-end metal price. For the current month, select an exact date with a published close.
+                    Month estimates use the last available close in that month. Exact dates require a matching close.
                   </Text>
                 </View>
               </View>
@@ -379,7 +380,7 @@ export default function AddItemScreen() {
                       );
                     })}
                   </View>
-                  <Text style={styles.basisHint}>Reference date: {monthEndDate}</Text>
+                  <Text style={styles.basisHint}>Reference month: {monthEndDate.slice(0, 7)}</Text>
                 </>
               ) : (
                 <>

@@ -18,7 +18,10 @@ function validate(packet: Packet, key: string) {
   }
   check(packet.quote);
   if (key === 'latest' && now - packet.quote.timestamp >= 4 * DAY) throw Error('Stale price');
-  if (key !== 'latest' && day(packet.quote.timestamp) !== key) throw Error('Historical date mismatch');
+  const observed = day(packet.quote.timestamp);
+  if (key.startsWith('month/')) {
+    if (observed.slice(0,7) !== key.slice(6) || observed >= day(now)) throw Error('Wrong reference month');
+  } else if (key !== 'latest' && observed !== key) throw Error('Historical date mismatch');
   if (packet.previous) {
     check(packet.previous);
     if (day(packet.previous.timestamp) !== day(packet.quote.timestamp - DAY)) throw Error('Wrong previous close');
@@ -82,7 +85,10 @@ function formatted({ quote, previous, expires }: Packet, currency: Currency) {
 }
 export const getGoldRates = () => load('latest');
 export const localize = formatted;
-export async function getHistoricalGoldRate(date: string, currency: Currency) {
+export async function getHistoricalGoldRate(date: string, currency: Currency, monthOnly = false) {
+  if (monthOnly && /^\d{4}-\d{2}-\d{2}$/.test(date) && day(Date.parse(date)) === date) {
+    return formatted(await load('month/' + date.slice(0,7)), currency);
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= day(Date.now()) || day(Date.parse(date)) !== date)
     throw Error('No published close for this date');
   return formatted(await load(date), currency);

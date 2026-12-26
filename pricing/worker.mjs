@@ -72,10 +72,22 @@ export default {
     if (!licensed(env)) return new Response(null, { status: 403 });
     const { pathname, search } = new URL(request.url);
     const key = pathname.slice(1);
-    if (request.method !== 'GET' || search || (key !== 'latest' && !validDate(key))) {
+    const monthly = /^month[/]\d{4}-\d{2}$/.test(key) && validDate(key.slice(6) + '-01');
+    if (request.method !== 'GET' || search || (key !== 'latest' && !monthly && !validDate(key))) {
       return new Response(null, { status: 400 });
     }
     const read = async day => (await env.PRICES.get('year:' + day.slice(0,4), 'json'))?.[day];
+    if (monthly) {
+      const month = key.slice(6);
+      if (month < env.HISTORY_START.slice(0,7) || month > date(Date.now()).slice(0,7))
+        return new Response(null, { status: 404 });
+      const rows = await env.PRICES.get('year:' + month.slice(0,4), 'json');
+      const last = Object.keys(rows ?? {}).filter(d => d.startsWith(month + '-') &&
+        d >= env.HISTORY_START && d < date(Date.now())).sort().pop();
+      if (!last) return new Response(null, { status: 404 });
+      const expires = Math.min(Date.parse(env.RIGHTS_UNTIL), Date.now() + 3600000);
+      return Response.json({ quote: rows[last], expires });
+    }
     if (key !== 'latest' && (key < env.HISTORY_START || key >= date(Date.now()))) {
       return new Response(null, { status: 404 });
     }

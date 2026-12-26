@@ -117,3 +117,13 @@ test('scheduled hourly snapshot and bulk backfill serve many users with two upst
   }
   assert.equal(f.mock.callCount(),2);
 });
+test('month selection uses the last available close in that month only',async t=>{
+  const rows={'2000-09-29':{...quote,timestamp:Date.parse('2000-09-29T23:59:59Z')},'2000-10-02':quote};
+  const env={RIGHTS_APPROVED:'yes',RIGHTS_UNTIL:'2099-01-01',HISTORY_START:'1990-01-01',
+    PRICES:{get:async()=>rows}};
+  t.mock.method(globalThis,'fetch',async url=>worker.fetch(new Request(url),env));
+  const q=await app.getHistoricalGoldRate('2000-09-30','INR',true);
+  assert.equal(q.lastUpdated.slice(0,10),'2000-09-29');
+  await assert.rejects(app.getHistoricalGoldRate('2000-09-30','INR'));
+  await assert.rejects(app.getHistoricalGoldRate('2000-08-31','INR',true));
+});
