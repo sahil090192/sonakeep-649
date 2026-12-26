@@ -73,6 +73,7 @@ export default function AddItemScreen() {
   const generation = React.useRef(0);
   const [purchasePrice, setPurchasePrice] = useState('');
   const [purchaseDate, setPurchaseDate] = useState('');
+  const [showCalendar, setShowCalendar] = useState(false);
   const [useExactDate, setUseExactDate] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
@@ -320,13 +321,30 @@ export default function AddItemScreen() {
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.dateModeBtn, useExactDate && styles.dateModeBtnActive]}
-                  onPress={() => setUseExactDate(true)}
+                  onPress={() => { setUseExactDate(true); setShowCalendar(true); }}
                 >
                   <Text style={[styles.dateModeText, useExactDate && styles.dateModeTextActive]}>Exact date</Text>
                 </TouchableOpacity>
               </View>
 
-              {!useExactDate ? (
+              {useExactDate && (
+                <>
+                  <View style={styles.inputWithIcon}>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Toggle purchase calendar"
+                      onPress={() => setShowCalendar(!showCalendar)} style={{ paddingVertical: 12, paddingRight: 12 }}>
+                      <Calendar size={20} color={Colors.action} />
+                    </TouchableOpacity>
+                    <TextInput
+                      style={styles.inputInner}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={Colors.textTertiary}
+                      value={purchaseDate}
+                      onChangeText={setPurchaseDate}
+                    />
+                  </View>
+                </>
+              )}
+              {(!useExactDate || showCalendar) && (
                 <>
                   <View style={styles.yearStepper}>
                     <TouchableOpacity
@@ -380,21 +398,29 @@ export default function AddItemScreen() {
                       );
                     })}
                   </View>
-                  <Text style={styles.basisHint}>Reference month: {monthEndDate.slice(0, 7)}</Text>
-                </>
-              ) : (
-                <>
-                  <View style={styles.inputWithIcon}>
-                    <Calendar size={16} color={Colors.textTertiary} />
-                    <TextInput
-                      style={styles.inputInner}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={Colors.textTertiary}
-                      value={purchaseDate}
-                      onChangeText={setPurchaseDate}
-                    />
-                  </View>
-                  <Text style={styles.basisHint}>Receipt date handy? Lovely. If not, month/year is built for that.</Text>
+                  {useExactDate ? (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 12 }}>
+                      {['S','M','T','W','T','F','S'].map((label, i) => (
+                        <Text key={i} style={{ width: '14.285%', textAlign: 'center', color: Colors.textSecondary }}>{label}</Text>
+                      ))}
+                      {Array.from({ length: new Date(selectedYear, selectedMonth, 1).getDay() }, (_, i) => (
+                        <View key={'space' + i} style={{ width: '14.285%' }} />
+                      ))}
+                      {Array.from({ length: new Date(selectedYear, selectedMonth + 1, 0).getDate() }, (_, i) => {
+                        const iso = monthEndDate.slice(0, 8) + String(i + 1).padStart(2, '0');
+                        const selected = purchaseDate === iso;
+                        return (
+                          <TouchableOpacity key={iso} accessibilityRole="button" accessibilityLabel={iso}
+                            accessibilityState={{ selected, disabled: iso > day }} disabled={iso > day}
+                            onPress={() => { setPurchaseDate(iso); setShowCalendar(false); }}
+                            style={{ width: '14.285%', minHeight: 42, justifyContent: 'center', alignItems: 'center',
+                              borderRadius: 12, backgroundColor: selected ? Colors.goldMuted : 'transparent', opacity: iso > day ? 0.35 : 1 }}>
+                            <Text style={{ color: Colors.textPrimary }}>{i + 1}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : <Text style={styles.basisHint}>Reference month: {monthEndDate.slice(0, 7)}</Text>}
                 </>
               )}
 
