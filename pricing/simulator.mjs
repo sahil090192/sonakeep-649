@@ -1,9 +1,18 @@
 // iOS simulator only. The public Worker never allows demand-driven provider calls.
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { DAY, date, history, validDate } from './providers.mjs';
 import worker from './worker.mjs';
+
+// Node 20 fetch ignores HTTPS_PROXY. Use Expo's locked HTTP client in the
+// simulator process only. EnvHttpProxyAgent also respects NO_PROXY.
+if (process.env.HTTPS_PROXY || process.env.https_proxy) {
+  const requireExpo = createRequire(new URL('../expo/package.json', import.meta.url));
+  const { EnvHttpProxyAgent, setGlobalDispatcher } = requireExpo('undici');
+  setGlobalDispatcher(new EnvHttpProxyAgent());
+}
 
 const port = Number(process.argv[2]);
 const cache = new URL('./.cache/', import.meta.url);
