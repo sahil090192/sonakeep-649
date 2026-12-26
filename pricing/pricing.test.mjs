@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import worker, { normalize, validDate } from './worker.mjs';
+import worker, { monthly } from './worker.mjs';
+import { history, latest, validDate } from './providers.mjs';
 
 const ts = createRequire(new URL('../expo/package.json', import.meta.url))('typescript');
 const storage = new Map();
@@ -31,15 +32,6 @@ const packet = { quote, expires: now + day, previous: { ...quote, INR: 79, times
 const item = { status:'active', weight:10, weightUnit:'grams', purity:'22K', purchasePrice: 60000, purchaseCurrency:'INR' };
 const close = (a,b) => assert.ok(Math.abs(a-b)<1e-6, a+' vs '+b);
 
-test('accept old and reciprocal prices, reject malformed data', () => {
-  for (const v of [350,1000,12000]) close(normalize({XAU:1/v,INR:40,AED:3.67},now).oz,v);
-  for (const v of [0,-1,NaN,Infinity,'350',undefined]) {
-    assert.throws(()=>normalize({USDXAU:v,INR:40,AED:3.67},now));
-  }
-  assert.throws(()=>normalize({XAU:1/350,USDXAU:900,INR:40,AED:3.67},now));
-  assert.throws(()=>normalize({USDXAU:900},now));
-  assert.ok(validDate('2024-02-29') && !validDate('2023-02-29'));
-});
 test('net fineness, troy units and prior close include FX changes', () => {
   const local = app.localize(packet,'INR');
   close(calc.getItemCurrentValue(item,'INR',local.rates),73280);
@@ -57,16 +49,6 @@ test('missing, legacy and sold pieces never inflate gains', () => {
   assert.equal(calc.basisIn(item,'USD'),null);
   close(calc.basisIn({...item,purchaseFx:{INR:60,USD:1,AED:3.67}},'USD'),1000);
   assert.equal(calc.formatCurrency(calc.getItemCurrentValue(item,'INR'),'INR'),'—');
-});
-test('license and request scope fail closed without provider traffic',async t=>{
-  const f=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected provider call')});
-  const request=path=>new Request('https://example.test/'+path);
-  assert.equal((await worker.fetch(request('latest'),{})).status,403);
-  await assert.rejects(worker.scheduled({},{}));
-  const env={RIGHTS_APPROVED:'yes',RIGHTS_UNTIL:'2099-01-01',HISTORY_START:'1990-01-01',PRICES:{get:async k=>k==='latest'?quote:null}};
-  for (let [path,status] of [['latest',200],['latest?key=x',400],['1985-01-01',404],['2024-02-30',400],['2020-01-01',404]])
-    assert.equal((await worker.fetch(request(path),env)).status,status);
-  assert.equal(f.mock.callCount(),0);
 });
 test('offline, same-day cache, concurrent history, timestamp mismatch and revocation',async t=>{
   storage.clear();
@@ -93,37 +75,100 @@ test('offline, same-day cache, concurrent history, timestamp mismatch and revoca
   await assert.rejects(app.getGoldRates());
   assert.equal(storage.size,0);
 });
-test('scheduled hourly snapshot and bulk backfill serve many users with two upstream calls',async t=>{
+const request = path => new Request('https://example.test/'+path);
+function setup() {
   const kv = new Map();
-  const iso = t => new Date(t).toISOString().slice(0,10);
-  const start = Date.parse(iso(now)+'T00:15:00Z');
-  const env={RIGHTS_APPROVED:'yes',RIGHTS_UNTIL:'2099-01-01',HISTORY_START:'1990-01-01',METAL_KEY:'test',
-    PRICES:{ get:async(k,type)=>type==='json'?JSON.parse(kv.get(k)??'null'):kv.get(k),put:async(k,v)=>kv.set(k,v) }};
+  return { GOLD_API_KEY:'test', HISTORY_START:'1995-01-01',
+    PRICES: {get:async(k,type)=>type==='json'?JSON.parse(kv.get(k)??'null'):kv.get(k),
+      put:async(k,v)=>kv.set(k,v)} };
+}
+const iso = t => new Date(t).toISOString().slice(0,10);
+const start = Date.parse(iso(now)+'T00:15:00Z');
+const live = {symbol:'XAU',currency:'USD',updatedAt:new Date(start).toISOString(),price:2400};
+const fx = date => ['AED','INR'].map(quote=>({base:'USD',quote,date,rate:quote==='INR'?82:3.6725}));
+
+test('snapshot and bulk history share four upstream calls across 100 readers',async t=>{
+  const env=setup();
   const f=t.mock.method(globalThis,'fetch',async(url,opts)=>{
-    assert.equal(opts.headers['X-API-KEY'],'test');
     assert.equal(url.searchParams.has('api_key'),false);
-    const rates={USDXAU:2400,AED:3.6725,INR:82};
-    if(url.pathname.endsWith('latest')) return Response.json({base:'USD',success:true,timestamp:start/1000,rates});
-    const first=url.searchParams.get('start_date'),last=url.searchParams.get('end_date');
-    assert.equal(Date.parse(last)-Date.parse(first),364*day);
-    return Response.json({base:'USD',success:true,start_date:first,end_date:last,rates:{[last]:rates}});
+    if(url.pathname==='/history') {
+      assert.equal(opts.headers['x-api-key'],'test');
+      assert.equal(url.searchParams.get('aggregation'),'avg');
+      assert.equal(+url.searchParams.get('endTimestamp'),Date.parse(iso(now))/1000-1);
+      return Response.json([{day:iso(now-day),avg_price:2300}]);
+    }
+    assert.deepEqual(opts.headers,{});
+    if(url.pathname==='/price/XAU') return Response.json(live);
+    assert.equal(url.hostname,'api.frankfurter.dev');
+    return Response.json(fx(url.searchParams.get('to')));
   });
   await worker.scheduled({scheduledTime:start},env);
   for(let i=0;i<100;i++){
-    const result=await worker.fetch(new Request('https://example.test/latest'),env);
-    const body=await result.json();
-    assert.equal(body.previous.oz,2400);
+    const body=await (await worker.fetch(request('latest'),env)).json();
+    assert.equal(body.previous.oz,2300);
     assert.equal(body.quote.INR,82);
   }
-  assert.equal(f.mock.callCount(),2);
+  for (const [path,status] of [['latest?key=x',400],['1985-01-01',404],['2024-02-30',400],['2000-01-01',404]])
+    assert.equal((await worker.fetch(request(path),env)).status,status);
+  assert.equal(f.mock.callCount(),4);
 });
-test('month selection uses the last available close in that month only',async t=>{
-  const rows={'2000-09-29':{...quote,timestamp:Date.parse('2000-09-29T23:59:59Z')},'2000-10-02':quote};
-  const env={RIGHTS_APPROVED:'yes',RIGHTS_UNTIL:'2099-01-01',HISTORY_START:'1990-01-01',
-    PRICES:{get:async()=>rows}};
+test('bad gold or FX cannot pass validation',async t=>{
+  assert.ok(validDate('2024-02-29') && !validDate('2023-02-29'));
+  let data, rates=fx(iso(start));
+  t.mock.method(globalThis,'fetch',async url=>Response.json(url.pathname==='/v2/rates'?rates:data));
+  for(const patch of [{price:0},{symbol:'XAG'},{price:'350'},{currency:'EUR'},{updatedAt:'1995-01-01'}]){
+    data={...live,...patch};
+    await assert.rejects(latest(start));
+  }
+  data=live;
+  for(const patch of [{date:'1990-01-01'},{base:'EUR'},{rate:0},{quote:'GBP'}]){
+    rates=[{...fx(iso(start))[0],...patch}];
+    await assert.rejects(latest(start));
+  }
+  rates=fx('2000-02-29');
+  const row={day:'2000-02-29',avg_price:300};
+  for(data of [[],[row,row],[{...row,day:'2000-03-01'}],[{...row,avg_price:-1}]])
+    await assert.rejects(history('test','2000-02-01','2000-02-29'));
+});
+test('archive failure retains live prices and cursor, missing key skips history',async t=>{
+  const env=setup();
+  const f=t.mock.method(globalThis,'fetch',async url=>{
+    if(url.pathname==='/history')return new Response(null,{status:429});
+    return Response.json(url.pathname==='/price/XAU'?live:fx(url.searchParams.get('to')));
+  });
+  await assert.rejects(worker.scheduled({scheduledTime:start},env));
+  assert.equal((await worker.fetch(request('latest'),env)).status,200);
+  assert.equal(await env.PRICES.get('xau-v2:cursor'),undefined);
+  delete env.GOLD_API_KEY;
+  await worker.scheduled({scheduledTime:start},env);
+  assert.equal(f.mock.callCount(),6);
+});
+test('monthly averages pair same-day FX, ignore other months and require coverage',async t=>{
+  const env=setup(), rows={};
+  const first=Date.parse('2000-09-01');
+  for(let i=0;i<12;i++){
+    const timestamp=first+i*day;
+    rows[iso(timestamp)]={oz:i%2?400:300, INR:i%2?50:40, timestamp};
+  }
+  rows['2000-10-01']=quote;
+  assert.equal(monthly(rows,'2000-09','2000-09-12'),undefined);
+  await env.PRICES.put('xau-v2:2000',JSON.stringify(rows));
   t.mock.method(globalThis,'fetch',async url=>worker.fetch(new Request(url),env));
   const q=await app.getHistoricalGoldRate('2000-09-30','INR',true);
-  assert.equal(q.lastUpdated.slice(0,10),'2000-09-29');
+  close(q.rates['22K'],16000/31.1034768*.916);
+  close(q.receiptExchange.INR,45);
+  close(q.exchange.INR,16000/350);
   await assert.rejects(app.getHistoricalGoldRate('2000-09-30','INR'));
-  await assert.rejects(app.getHistoricalGoldRate('2000-08-31','INR',true));
+  await assert.rejects(app.getHistoricalGoldRate('2000-09-30','AED',true));
+  assert.equal(app.localize({...packet,quote:{...quote,AED:undefined}},'AED'),null);
+});
+test('local quote preserves 24K, normalizes purity once and hides market moves',()=>{
+  for(const x of ['0','1e4','-2','10,000','3.456','.','NaN','']) assert.equal(app.parseLocalRate(x,1),null);
+  const perGram=app.parseLocalRate('100000',10);
+  const q=app.manualQuote({perGram,savedAt:now});
+  close(q.rates['24K'],10000);
+  close(q.rates['22K'],10000*.916/.999);
+  assert.equal(q.dailyChange,undefined);
+  assert.equal(app.manualQuote({perGram:-5,savedAt:now}),null);
+  assert.equal(app.manualQuote(),null);
 });
