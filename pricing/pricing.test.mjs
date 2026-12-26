@@ -95,7 +95,7 @@ test('snapshot and bulk history share four upstream calls across 100 readers',as
       assert.equal(opts.headers['x-api-key'],'test');
       assert.equal(url.searchParams.get('aggregation'),'avg');
       assert.equal(+url.searchParams.get('endTimestamp'),Date.parse(iso(now))/1000-1);
-      return Response.json([{day:iso(now-day),avg_price:2300}]);
+      return Response.json([{day:iso(now-day)+' 00:00:00',avg_price:'2300.000000'}]);
     }
     assert.deepEqual(opts.headers,{});
     if(url.pathname==='/price/XAU') return Response.json(live);
@@ -181,4 +181,10 @@ test('sparse currencies average matched dates only, below threshold remains unav
   const q=monthly(rows,'1995-01','1995-02-01');
   close(q.oz*q.INR,400*32);
   assert.equal(q.AED,undefined);
+});
+test('reject ambiguous timestamps and malformed decimal strings from history',async t=>{
+  let row;
+  t.mock.method(globalThis,'fetch',async url=>Response.json(url.pathname==='/v2/rates'?fx('2024-01-02'):[row]));
+  for(row of [{day:'2024-01-02 04:00:00',avg_price:'2100'}, {day:'2024-01-02',avg_price:'2100 USD'}])
+    await assert.rejects(history('test','2024-01-01','2024-01-31'));
 });

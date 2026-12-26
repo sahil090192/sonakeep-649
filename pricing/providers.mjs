@@ -50,7 +50,11 @@ export async function history(key, first, last) {
     exchange(first, last),
   ]);
   const days = {};
-  for (const { day, avg_price: oz } of gold) {
+  for (const row of gold) {
+    // The live history endpoint also returns SQL midnight and decimal strings.
+    const day = typeof row.day === 'string' ? row.day.replace(/ 00:00:00$/, '') : null;
+    const raw = row.avg_price;
+    const oz = typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
     if (!validDate(day) || day < first || day > last || !positive(oz) || days[day])
       throw Error('Invalid or duplicate gold observation');
     days[day] = { timestamp: Date.parse(day), oz, ...fx[day] };
