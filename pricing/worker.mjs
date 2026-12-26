@@ -1,103 +1,88 @@
-// Only the scheduled handler can contact the paid provider.
-const DAY = 86400000;
-const date = ms => new Date(ms).toISOString().slice(0, 10);
-const positive = x => Number.isFinite(x) && x > 0;
-export function validDate(s) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) && date(Date.parse(s)) === s;
-}
-export function normalize(r, timestamp) {
-  const oz = r?.USDXAU ?? 1 / r?.XAU;
-  if (![oz, r?.INR, r?.AED, timestamp].every(positive) ||
-      (r.XAU !== undefined && (!positive(r.XAU) || Math.abs(oz * r.XAU - 1) > .001))) {
-    throw Error('Invalid or inconsistent market observation');
-  }
-  return { oz, INR: r.INR, AED: r.AED, timestamp };
-}
-async function provider(env, path, params = {}) {
-  const url = new URL('https://api.metalpriceapi.com/v1/' + path);
-  url.search = new URLSearchParams({ base: 'USD', currencies: 'XAU,INR,AED', ...params });
-  const res = await fetch(url, { headers: { 'X-API-KEY': env.METAL_KEY },
-    redirect: 'error', signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw Error('Provider HTTP ' + res.status);
-  const data = await res.json();
-  if (data.success !== true || data.base !== 'USD' || !data.rates) throw Error('Provider rejected query');
-  return data;
-}
-async function archive(env, first, last) {
-  const data = await provider(env, 'timeframe', { start_date: first, end_date: last });
-  if (data.start_date !== first || data.end_date !== last) throw Error('Wrong range');
+import { DAY, date, validDate, latest, history } from './providers.mjs';
+
+// Keep the previous provider's cache isolated, even if the KV namespace is reused.
+const prefix = 'xau-v2:';
+const yearKey = day => prefix + day.slice(0, 4);
+async function archive(store, key, first, last) {
+  const days = await history(key, first, last);
   const years = {};
-  for (const [day, rates] of Object.entries(data.rates)) {
-    if (!validDate(day) || day < first || day > last) throw Error('Wrong historical day');
-    const year = day.slice(0,4);
-    (years[year] ??= {})[day] = normalize(rates, Date.parse(day) + DAY - 1000);
+  for (const [day, quote] of Object.entries(days)) {
+    (years[yearKey(day)] ??= {})[day] = quote;
   }
-  if (!Object.keys(years).length) throw Error('Empty history');
-  for (const [year, rows] of Object.entries(years)) {
-    const key = 'year:' + year;
-    const existing = await env.PRICES.get(key, 'json');
-    await env.PRICES.put(key, JSON.stringify({ ...existing, ...rows }));
+  for (const [id, rows] of Object.entries(years)) {
+    const existing = await store.get(id, 'json');
+    await store.put(id, JSON.stringify({ ...existing, ...rows }));
   }
 }
-// Explicit operational attestation. Never infer permission from a paid API response.
-function licensed(env) {
-  return env.RIGHTS_APPROVED === 'yes' && validDate(env.HISTORY_START)
-    && validDate(env.RIGHTS_UNTIL) && date(Date.now()) < env.RIGHTS_UNTIL;
+
+async function backfill(env, now) {
+  const store = env.PRICES;
+  const yesterday = Date.parse(date(now)) - DAY;
+  if (new Date(now).getUTCHours() === 1) {
+    return archive(store, env.GOLD_API_KEY, date(yesterday - 6*DAY), date(yesterday));
+  }
+  if (!validDate(env.HISTORY_START)) throw Error('Set the verified history start');
+  const end = Number(await store.get(prefix+'cursor') || yesterday);
+  if (end < Date.parse(env.HISTORY_START)) return;
+  const first = [date(end).slice(0,4)+'-01-01', env.HISTORY_START].sort().pop();
+  await archive(store, env.GOLD_API_KEY, first, date(end));
+  await store.put(prefix+'cursor', String(Date.parse(first) - DAY));
 }
+
+async function snapshot(store, now) {
+  const quote = await latest(now);
+  const prior = await store.get(prefix+'latest', 'json');
+  if (!prior || quote.timestamp >= prior.timestamp)
+    await store.put(prefix+'latest', JSON.stringify(quote));
+}
+
+// Average daily local prices, not the product of two monthly averages.
+// Effective FX converts a metal estimate. Receipts use arithmetic mean FX.
+export function monthly(rows, month, today) {
+  const sample = Object.entries(rows ?? {}).filter(([d]) => d.startsWith(month+'-') && d < today)
+    .map(([,q]) => q);
+  if (sample.length < 12) return;
+  const total = sample.reduce((n,q) => n+q.oz, 0);
+  const quote = { timestamp: Date.parse(month+'-01'), oz: total/sample.length, receiptFx: {} };
+  for (const c of ['INR','AED']) {
+    if (!sample.every(q => q[c])) continue;
+    quote[c] = sample.reduce((n,q) => n + q.oz*q[c], 0)/total;
+    quote.receiptFx[c] = sample.reduce((n,q) => n + q[c], 0)/sample.length;
+  }
+  return quote;
+}
+
 export default {
   async scheduled(event, env) {
-    if (!licensed(env)) throw Error('Pricing rights not confirmed');
     const now = event.scheduledTime;
-    const data = await provider(env, 'latest');
-    const latest = normalize(data.rates, data.timestamp * 1000);
-    if (latest.timestamp > now + 300000 || now - latest.timestamp > 4 * DAY) throw Error('Invalid quote age');
-    const prior = await env.PRICES.get('latest', 'json');
-    if (!prior || latest.timestamp > prior.timestamp) await env.PRICES.put('latest', JSON.stringify(latest));
-    // 01:15 UTC: reconcile a rolling week including any missed jobs.
-    if (new Date(now).getUTCHours() === 1) {
-      await archive(env, date(now - 7 * DAY), date(now - DAY));
-    }
-    // One bounded backfill per hour, advancing only after a validated write.
-    const floor = Date.parse(env.HISTORY_START);
-    if (new Date(now).getUTCHours() !== 1 && Number.isFinite(floor)) {
-      const end = Number(await env.PRICES.get('cursor') || Date.parse(date(now)) - DAY);
-      if (end >= floor) {
-        const start = Math.max(floor, end - 364 * DAY);
-        await archive(env, date(start), date(end));
-        await env.PRICES.put('cursor', String(start - DAY));
-      }
-    }
+    const jobs = [snapshot(env.PRICES, now)];
+    if (env.GOLD_API_KEY && new Date(now).getUTCMinutes() === 15)
+      jobs.push(backfill(env, now));
+    const results = await Promise.allSettled(jobs);
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
   },
   async fetch(request, env) {
-    if (!licensed(env)) return new Response(null, { status: 403 });
     const { pathname, search } = new URL(request.url);
     const key = pathname.slice(1);
-    const monthly = /^month[/]\d{4}-\d{2}$/.test(key) && validDate(key.slice(6) + '-01');
-    if (request.method !== 'GET' || search || (key !== 'latest' && !monthly && !validDate(key))) {
+    const month = /^month[/]\d{4}-\d{2}$/.test(key) && validDate(key.slice(6)+'-01');
+    if (request.method !== 'GET' || search || (key !== 'latest' && !month && !validDate(key)))
       return new Response(null, { status: 400 });
-    }
-    const read = async day => (await env.PRICES.get('year:' + day.slice(0,4), 'json'))?.[day];
-    if (monthly) {
-      const month = key.slice(6);
-      if (month < env.HISTORY_START.slice(0,7) || month > date(Date.now()).slice(0,7))
-        return new Response(null, { status: 404 });
-      const rows = await env.PRICES.get('year:' + month.slice(0,4), 'json');
-      const last = Object.keys(rows ?? {}).filter(d => d.startsWith(month + '-') &&
-        d >= env.HISTORY_START && d < date(Date.now())).sort().pop();
-      if (!last) return new Response(null, { status: 404 });
-      const expires = Math.min(Date.parse(env.RIGHTS_UNTIL), Date.now() + 3600000);
-      return Response.json({ quote: rows[last], expires });
-    }
-    if (key !== 'latest' && (key < env.HISTORY_START || key >= date(Date.now()))) {
-      return new Response(null, { status: 404 });
-    }
-    const quote = key === 'latest' ? await env.PRICES.get(key, 'json') : await read(key);
+    const now = Date.now();
+    const today = date(now);
+    const store = env.PRICES;
+    const read = day => store.get(yearKey(day), 'json');
+    const day = month ? key.slice(6)+'-01' : key;
+    const live = key === 'latest';
+    if (!live && (!env.GOLD_API_KEY || !validDate(env.HISTORY_START) || day >= today ||
+        day < env.HISTORY_START)) return new Response(null, { status: 404 });
+    const quote = live ? await store.get(prefix+'latest', 'json') :
+      month ? monthly(await read(day), day.slice(0,7), today) : (await read(day))?.[day];
     if (!quote) return new Response(null, { status: 404 });
-    const expires = Math.min(Date.parse(env.RIGHTS_UNTIL),
-      key === 'latest' ? quote.timestamp + 4 * DAY : Date.now() + 30 * DAY);
-    if (expires <= Date.now()) return new Response(null, { status: 410 });
+    const expires = live ? quote.timestamp + 4*DAY : now + (month ? 3600000 : 30*DAY);
+    if (expires <= now) return new Response(null, { status: 410 });
     const priorDay = date(quote.timestamp - DAY);
-    const previous = key === 'latest' && priorDay >= env.HISTORY_START ? await read(priorDay) : undefined;
+    const previous = live && env.GOLD_API_KEY && priorDay >= env.HISTORY_START
+      ? (await read(priorDay))?.[priorDay] : undefined;
     return Response.json({ quote, previous, expires }, { headers: { 'Cache-Control': 'private, max-age=300' } });
   },
 };
