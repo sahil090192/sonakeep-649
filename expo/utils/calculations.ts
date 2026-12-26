@@ -127,8 +127,9 @@ export function basisIn(item: GoldItem, target: Currency): number | null {
   const { purchasePrice: amount, purchaseCurrency: source, purchaseFx: fx } = item;
   if (!source || !Number.isFinite(amount) || amount <= 0) return null;
   if (source === target) return amount;
-  if (!fx || !(fx[source] > 0 && fx[target] > 0)) return null;
-  const result = amount / fx[source] * fx[target];
+  const from = fx?.[source], to = fx?.[target];
+  if (!from || !to || from <= 0 || to <= 0) return null;
+  const result = amount / from * to;
   return Number.isFinite(result) && result > 0 ? result : null;
 }
 

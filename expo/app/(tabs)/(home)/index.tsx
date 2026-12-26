@@ -177,7 +177,7 @@ export default function DashboardScreen() {
                 <Text style={[styles.changeText, { color: isPositive ? '#FFF6D1' : '#FFE1D9' }]}>
                   {isPositive ? '+' : '−'}{formatCurrency(Math.abs(portfolio.dailyChange), settings.currency)} ({portfolio.dailyChangePercent.toFixed(2)}%)
                 </Text>
-                <Text style={styles.changePeriod}>vs prior UTC close</Text>
+                <Text style={styles.changePeriod}>vs prior UTC average</Text>
               </View>
             ) : (
               <View style={styles.changeRow}>

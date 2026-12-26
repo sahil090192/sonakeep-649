@@ -13,7 +13,7 @@ export interface GoldItem {
   purity: GoldPurity;
   purchasePrice: number;
   purchaseCurrency?: Currency;
-  purchaseFx?: Record<Currency, number>;
+  purchaseFx?: Partial<Record<Currency, number>>;
   basisSource?: 'receipt' | 'estimate' | 'confirmed';
   purchasePrecision?: 'day' | 'month';
   quoteDate?: string;

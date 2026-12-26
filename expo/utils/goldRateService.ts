@@ -3,7 +3,7 @@ import { priceEndpoint } from '@/config/runtime';
 import { GoldPurity, Currency } from '@/types/gold';
 import { GRAMS_PER_OUNCE, PURITIES } from '@/constants/goldData';
 
-type Observation = { oz: number; INR: number; AED: number; timestamp: number };
+type Observation = { oz: number; INR?: number; AED?: number; receiptFx?: Partial<Record<Currency, number>>; timestamp: number };
 type Packet = { quote: Observation; previous?: Observation; expires: number };
 const DAY = 86400000;
 const day = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -13,7 +13,7 @@ function validate(packet: Packet, key: string) {
   const now = Date.now();
   if (!Number.isFinite(packet.expires) || packet.expires <= now) throw Error('Quote expired');
   function check(q: Observation) {
-    if (![q.oz, q.INR, q.AED, q.timestamp].every(v => Number.isFinite(v) && v > 0)
+    if (![q.oz, q.INR ?? 1, q.AED ?? 1, q.timestamp, ...Object.values(q.receiptFx ?? {})].every(v => Number.isFinite(v) && v > 0)
       || q.timestamp > now + 300000) throw Error('Invalid quote');
   }
   check(packet.quote);
@@ -24,20 +24,20 @@ function validate(packet: Packet, key: string) {
   } else if (key !== 'latest' && observed !== key) throw Error('Historical date mismatch');
   if (packet.previous) {
     check(packet.previous);
-    if (day(packet.previous.timestamp) !== day(packet.quote.timestamp - DAY)) throw Error('Wrong previous close');
+    if (day(packet.previous.timestamp) !== day(packet.quote.timestamp - DAY)) throw Error('Wrong previous average');
   }
   return packet;
 }
 
 async function read(key: string): Promise<Packet> {
   const url = priceEndpoint(key);
-  const slot = 'prices:v4:' + url;
+  const slot = 'prices:v5:' + url;
   let saved: Packet | undefined;
   try {
     const raw = await AsyncStorage.getItem(slot);
     if (raw) saved = validate(JSON.parse(raw), key);
   } catch { /* Invalid data is never used. */ }
-  if (saved && (key !== 'latest' || Date.now() - saved.quote.timestamp < 3600000)) return saved;
+  if (saved && (key !== 'latest' || Date.now() - saved.quote.timestamp < 1800000)) return saved;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
@@ -68,28 +68,33 @@ function load(key: string) {
 }
 
 function formatted({ quote, previous, expires }: Packet, currency: Currency) {
-  const fx = (q: Observation) => currency === 'USD' ? 1 : q[currency];
+  if (currency !== 'USD' && !quote[currency]) throw Error('Missing exchange rate');
+  if (currency !== 'USD' && !previous?.[currency]) previous = undefined;
+  const fx = (q: Observation) => currency === 'USD' ? 1 : q[currency] ?? NaN;
   const gram = (q: Observation) => q.oz * fx(q) / GRAMS_PER_OUNCE;
   const price = gram(quote);
   const rates = Object.fromEntries(PURITIES.map(p => [p.value, price * p.factor])) as Record<GoldPurity, number>;
   const stale = Date.now() - quote.timestamp > 2 * 3600000;
   const delta = previous && !stale ? price - gram(previous) : undefined;
   return {
-    rates, expires, exchange: { USD: 1, INR: quote.INR, AED: quote.AED }, pricePerOunceUSD: quote.oz, fx: fx(quote),
+    rates, expires, exchange: { USD: 1, INR: quote.INR, AED: quote.AED }, receiptExchange: { USD: 1, INR: quote.INR, AED: quote.AED, ...quote.receiptFx },
     lastUpdated: new Date(quote.timestamp).toISOString(),
     dailyChange: delta,
-    dailyChangePercent: previous ? 100 * (price / gram(previous) - 1) : undefined,
+    dailyChangePercent: previous && !stale ? 100 * (price / gram(previous) - 1) : undefined,
     source: stale ? 'cache' : 'live',
     sourceLabel: (stale ? 'Last known · ' : 'As of ') + new Date(quote.timestamp).toLocaleString(),
   };
 }
 export const getGoldRates = () => load('latest');
-export const localize = formatted;
+export function localize(packet: Packet, currency: Currency) {
+  if (currency !== 'USD' && !packet.quote[currency]) return null;
+  return formatted(packet, currency);
+}
 export async function getHistoricalGoldRate(date: string, currency: Currency, monthOnly = false) {
   if (monthOnly && /^\d{4}-\d{2}-\d{2}$/.test(date) && day(Date.parse(date)) === date) {
     return formatted(await load('month/' + date.slice(0,7)), currency);
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date >= day(Date.now()) || day(Date.parse(date)) !== date)
-    throw Error('No published close for this date');
+    throw Error('No published average for this date');
   return formatted(await load(date), currency);
 }

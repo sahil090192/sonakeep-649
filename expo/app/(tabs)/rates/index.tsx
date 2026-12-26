@@ -86,7 +86,7 @@ export default function RatesScreen() {
             <Text style={[styles.statusBannerText, { color: sourceTone }]}>{rateData.sourceLabel}</Text>
             <Text style={styles.statusBannerSubtext}>
               {rateData.source === 'live'
-                ? 'International metal value. Changes compare with the previous UTC close.'
+                ? 'International metal value. Changes compare with the previous UTC day’s average.'
                 : rateData.source === 'cache'
                   ? 'Showing the last saved price.'
                   : 'No verified price available.'}
@@ -114,7 +114,7 @@ export default function RatesScreen() {
           )}
           {!Number.isFinite(spotChange.change) && (
             <View style={styles.spotChangeRow}>
-              <Text style={styles.noChangeText}>Prior UTC close unavailable.</Text>
+              <Text style={styles.noChangeText}>Prior UTC average unavailable.</Text>
             </View>
           )}
 
@@ -122,7 +122,7 @@ export default function RatesScreen() {
             <View style={styles.perOunceRow}>
               <Text style={styles.perOunceLabel}>Per troy ounce</Text>
               <Text style={styles.perOunceValue}>
-                {formatCurrency(rateData.pricePerOunceUSD * rateData.fx, settings.currency)}
+                {formatCurrency(rateData.rates['24K'] * GRAMS_PER_OUNCE, settings.currency)}
               </Text>
             </View>
           )}

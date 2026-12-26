@@ -216,7 +216,7 @@ export default function ItemDetailScreen() {
                   {isPositive ? '+' : ''}{dailyChange.toFixed(2)}
                 </Text>
               </View>
-              <Text style={styles.changeSub}>vs prior UTC close</Text>
+              <Text style={styles.changeSub}>vs prior UTC average</Text>
             </View>}
           </View>
           {liveRates && !settings.privacyMode && basis !== null && (
@@ -288,12 +288,12 @@ export default function ItemDetailScreen() {
               <DetailRow icon={<ShieldCheck size={16} color={Colors.gold} />} label="Purity" value={`${item.purity} (${(PURITIES.find(p => p.value === item.purity)?.factor ?? 0) * 100}%)`} />
               <DetailRow icon={<Tag size={16} color={Colors.gold} />} label={item.basisSource === 'estimate' ? 'Metal estimate' : 'Purchase price'} value={settings.privacyMode ? '••••' : !item.purchasePrice ? 'Not set' : item.purchaseCurrency ? formatCurrency(item.purchasePrice, item.purchaseCurrency) : 'Edit to confirm currency'} />
               <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Purchase Date" value={item.purchasePrecision === 'month' ? item.purchaseDate.slice(0, 7) : item.purchaseDate || 'Not set'} />
-              {!!item.quoteDate && <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Reference close" value={item.quoteDate} />}
+              {!!item.quoteDate && <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Reference period" value={item.quoteDate} />}
               {!settings.privacyMode && item.purchasePrice > 0 && item.purchaseCurrency && basis === null && (
                 <TouchableOpacity style={{ paddingVertical: 14 }} onPress={async () => {
                   try {
                     const q = await getHistoricalGoldRate(item.purchaseDate, item.purchaseCurrency!, item.purchasePrecision === 'month');
-                    updateItem(item.id, { purchaseFx: q.exchange, quoteDate: q.lastUpdated.slice(0,10) });
+                    updateItem(item.id, { purchaseFx: q.receiptExchange, quoteDate: q.lastUpdated.slice(0, item.purchasePrecision === 'month' ? 7 : 10) });
                   } catch {
                     Alert.alert('Historical FX unavailable', 'The original amount is preserved. This item is excluded from converted gains.');
                   }

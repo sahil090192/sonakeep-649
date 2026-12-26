@@ -53,7 +53,7 @@ export const [GoldProvider, useGold] = createContextHook(() => {
     // Replace expired or revoked data in React Query too, not just on disk.
     queryFn: async () => getGoldRates().catch(() => null),
     staleTime: 300000,
-    refetchInterval: 3600000,
+    refetchInterval: 1800000,
     retry: false,
   });
 
