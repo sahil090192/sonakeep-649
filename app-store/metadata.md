@@ -33,7 +33,7 @@ Use it to catalogue jewelry, coins, bars, and other gold items in one place, mon
 - Protect app access with biometric lock on supported devices
 
 ### Built to feel private and practical
-SonaKeep currently stores your holdings and settings on your device rather than requiring an account. The app can fetch public gold pricing data for valuation and labels clearly whether rates are live, cached, or fallback.
+SonaKeep currently stores your holdings and settings on your device rather than requiring an account. The app can fetch public gold pricing data for valuation and labels clearly whether rates are recent, cached, or unavailable.
 
 ### Important notes
 - SonaKeep is a record-keeping and valuation utility, not financial advice
@@ -43,7 +43,7 @@ SonaKeep currently stores your holdings and settings on your device rather than 
 ## What’s New (v1.0.0)
 - First public release of SonaKeep
 - Local-first gold inventory tracking
-- Live, cached, and fallback valuation states
+- Live, cached, and unavailable valuation states
 - Privacy Mode and biometric lock support
 - Search, filters, and item detail editing
 

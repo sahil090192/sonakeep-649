@@ -4,7 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import createContextHook from '@nkzw/create-context-hook';
 import { GoldItem, AppSettings, GoldPurity } from '@/types/gold';
 import { calculatePortfolio } from '@/utils/calculations';
-import { getGoldRates } from '@/utils/goldRateService';
+import { AppState } from 'react-native';
+import { getGoldRates, localize } from '@/utils/goldRateService';
 
 const ITEMS_KEY = 'sonakeep_items';
 const SETTINGS_KEY = 'sonakeep_settings';
@@ -49,18 +50,26 @@ export const [GoldProvider, useGold] = createContextHook(() => {
 
   const ratesQuery = useQuery({
     queryKey: ['gold-rates'],
-    queryFn: async () => {
-      console.log('[GoldContext] Fetching gold rates (1/day)...');
-      const result = await getGoldRates();
-      console.log(`[GoldContext] Gold rate loaded: $${result.pricePerGramUSD_24K.toFixed(2)}/g, isLive: ${result.isLive}`);
-      return result;
-    },
-    staleTime: 1000 * 60 * 60 * 24,
-    gcTime: 1000 * 60 * 60 * 24,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    retry: 1,
+    // Replace expired or revoked data in React Query too, not just on disk.
+    queryFn: async () => getGoldRates().catch(() => null),
+    staleTime: 300000,
+    refetchInterval: 3600000,
+    retry: false,
   });
+
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setClock(Date.now()), 60000);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        setClock(Date.now());
+        void queryClient.invalidateQueries({ queryKey: ['gold-rates'] });
+      }
+    });
+    return () => { clearInterval(tick); sub.remove(); };
+  }, [queryClient]);
+  const rateData = useMemo(() => ratesQuery.data && ratesQuery.data.expires > clock
+    ? localize(ratesQuery.data, settings.currency) : null, [ratesQuery.data, settings.currency, clock]);
 
   useEffect(() => {
     if (itemsQuery.data) {
@@ -99,8 +108,8 @@ export const [GoldProvider, useGold] = createContextHook(() => {
   const { mutate: saveItems } = saveItemsMutation;
   const { mutate: saveSettingsData } = saveSettingsMutation;
 
-  const liveRates: Record<GoldPurity, number> | undefined = ratesQuery.data?.rates;
-  const dailyChangePerGram24K: number = ratesQuery.data?.dailyChange ?? 0;
+  const liveRates: Record<GoldPurity, number> | undefined = rateData?.rates;
+  const dailyChangePerGram24K: number = rateData?.dailyChange ?? Number.NaN;
 
   const addItem = useCallback((itemData: Omit<GoldItem, 'id' | 'createdAt' | 'updatedAt'>) => {
     const now = new Date().toISOString();
@@ -139,6 +148,9 @@ export const [GoldProvider, useGold] = createContextHook(() => {
     saveSettingsData(newSettings);
   }, [settings, saveSettingsData]);
 
+  const refreshRates = useCallback(() =>
+    queryClient.invalidateQueries({ queryKey: ['gold-rates'] }), [queryClient]);
+
   const portfolio = useMemo(
     () => calculatePortfolio(items, settings.currency, settings.weightUnit, liveRates, dailyChangePerGram24K),
     [items, settings.currency, settings.weightUnit, liveRates, dailyChangePerGram24K]
@@ -146,7 +158,7 @@ export const [GoldProvider, useGold] = createContextHook(() => {
 
   const isLoading = itemsQuery.isLoading || settingsQuery.isLoading;
   const ratesLoading = ratesQuery.isLoading;
-  const rateData = ratesQuery.data ?? null;
+
 
   return {
     items,
@@ -161,6 +173,7 @@ export const [GoldProvider, useGold] = createContextHook(() => {
     dailyChangePerGram24K,
     ratesLoading,
     rateData,
+    refreshRates,
   };
 });
 

@@ -1,4 +1,6 @@
-import React, { useState, useRef } from 'react';
+import { ChoiceArt } from '@/components/GoldArt';
+import { SoftPress } from '@/components/Motion';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,23 +11,50 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
-  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { X, ChevronDown, Calendar, MapPin, FileText, Gem, CircleDollarSign, RectangleHorizontal, Crown, Check } from 'lucide-react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { X, ChevronDown, Calendar, MapPin, FileText, Check } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import Colors from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useGold } from '@/contexts/GoldContext';
-import { CATEGORIES, PURITIES, CURRENCIES } from '@/constants/goldData';
-import { GoldCategory, GoldPurity, GoldItem } from '@/types/gold';
+import { CATEGORIES, PURITIES, CURRENCIES, GRAMS_PER_OUNCE } from '@/constants/goldData';
+import { Currency, GoldCategory, GoldPurity, GoldItem } from '@/types/gold';
+import { getHistoricalGoldRate } from '@/utils/goldRateService';
+import { formatCurrency } from '@/utils/calculations';
 
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ size: number; color: string }>> = {
-  gem: Gem,
-  'circle-dollar-sign': CircleDollarSign,
-  'rectangle-horizontal': RectangleHorizontal,
-  crown: Crown,
-};
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+function getMonthEndDate(year: number, monthIndex: number): string {
+  const date = new Date(year, monthIndex + 1, 0);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && value === `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function isFutureIsoDate(value: string): boolean {
+  const date = new Date(`${value}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date.getTime() > today.getTime();
+}
 
 export default function AddItemScreen() {
   const insets = useSafeAreaInsets();
@@ -33,24 +62,63 @@ export default function AddItemScreen() {
   const { addItem, settings } = useGold();
 
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<GoldCategory>('jewelry');
+  const params = useLocalSearchParams<{ category?: string }>();
+  const [category, setCategory] = useState<GoldCategory>(() =>
+    CATEGORIES.find(cat => cat.value === params.category)?.value ?? 'jewelry'
+  );
   const [weight, setWeight] = useState('');
   const [purity, setPurity] = useState<GoldPurity>('22K');
+  const [currency, setCurrency] = useState<Currency>(settings.currency);
+  const [estimate, setEstimate] = useState<{ key: string; day: string; fx: Record<Currency, number> }>();
+  const generation = React.useRef(0);
   const [purchasePrice, setPurchasePrice] = useState('');
   const [purchaseDate, setPurchaseDate] = useState('');
+  const [useExactDate, setUseExactDate] = useState(false);
+  const [selectedMonth, setSelectedMonth] = useState(() => new Date().getMonth());
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [isEstimatingBasis, setIsEstimatingBasis] = useState(false);
+  const [basisMessage, setBasisMessage] = useState('Month and year are enough. We use the last available close in the selected month.');
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
   const [showPurityPicker, setShowPurityPicker] = useState(false);
 
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const currentDate = new Date();
+  const currentMonthIndex = currentDate.getMonth();
+  const currentYear = currentDate.getFullYear();
+  const day = [currentYear, String(currentMonthIndex + 1).padStart(2, '0'), String(currentDate.getDate()).padStart(2, '0')].join('-');
+  const monthEndDate = selectedYear === currentYear && selectedMonth === currentMonthIndex
+    ? day : getMonthEndDate(selectedYear, selectedMonth);
+  const effectivePurchaseDate = useExactDate && purchaseDate.trim() ? purchaseDate.trim() : monthEndDate;
+
+  const inputs = JSON.stringify([effectivePurchaseDate, useExactDate, weight, purity, settings.weightUnit, currency]);
+  React.useEffect(() => {
+    generation.current++;
+    setIsEstimatingBasis(false);
+    if (estimate && estimate.key !== inputs) {
+      setPurchasePrice('');
+      setEstimate(undefined);
+      setBasisMessage('Details changed. Estimate again or enter your receipt.');
+    }
+  }, [inputs, estimate]);
 
   const handleSave = () => {
+    if (isEstimatingBasis || (estimate && estimate.key !== inputs)) return;
+    if (!Number.isFinite(Number(purchasePrice)) || Number(purchasePrice) < 0)
+      return Alert.alert('Check price', 'Enter a positive amount or leave it blank.');
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter an item name');
       return;
     }
-    if (!weight.trim() || isNaN(Number(weight)) || Number(weight) <= 0) {
+    if (!weight.trim() || !Number.isFinite(Number(weight)) || Number(weight) <= 0) {
       Alert.alert('Required', 'Please enter a valid weight');
+      return;
+    }
+    if (useExactDate && !isValidIsoDate(purchaseDate.trim())) {
+      Alert.alert('Check date', 'Use YYYY-MM-DD for an exact purchase date, or switch back to month and year.');
+      return;
+    }
+    if (isFutureIsoDate(effectivePurchaseDate)) {
+      Alert.alert('Check date', 'Choose a purchase date that has already happened.');
       return;
     }
 
@@ -63,7 +131,12 @@ export default function AddItemScreen() {
       weightUnit: settings.weightUnit,
       purity,
       purchasePrice: purchasePrice ? Number(purchasePrice) : 0,
-      purchaseDate: purchaseDate || new Date().toISOString().split('T')[0],
+      purchaseDate: effectivePurchaseDate,
+      purchaseCurrency: currency,
+      purchasePrecision: useExactDate ? 'day' : 'month',
+      basisSource: estimate ? 'estimate' : 'receipt',
+      purchaseFx: estimate?.fx,
+      quoteDate: estimate?.day,
       location: location.trim(),
       photos: [],
       notes: notes.trim(),
@@ -75,15 +148,49 @@ export default function AddItemScreen() {
     router.back();
   };
 
-  const handlePressIn = () => {
-    Animated.spring(scaleAnim, { toValue: 0.97, useNativeDriver: true }).start();
+  const handleEstimateCostBasis = async () => {
+    const numericWeight = Number(weight);
+    if (!Number.isFinite(numericWeight) || numericWeight <= 0) {
+      Alert.alert('Weight first', 'Add the item weight so SonaKeep can estimate the cost basis.');
+      return;
+    }
+    if (useExactDate && !isValidIsoDate(purchaseDate.trim())) {
+      Alert.alert('Check date', 'Use YYYY-MM-DD for an exact purchase date, or estimate from month and year.');
+      return;
+    }
+    if (isFutureIsoDate(effectivePurchaseDate)) {
+      Alert.alert('Check date', 'Choose a purchase date that has already happened.');
+      return;
+    }
+
+    if (purchasePrice && !estimate) {
+      Alert.alert('Receipt entered', 'Clear the manual price first to replace it with an estimate.');
+      return;
+    }
+    const token = ++generation.current;
+    const basisDate = effectivePurchaseDate;
+    setIsEstimatingBasis(true);
+    setBasisMessage(`Looking up gold on ${basisDate}...`);
+
+    try {
+      const historicalRate = await getHistoricalGoldRate(basisDate, currency, !useExactDate);
+      if (token !== generation.current) return;
+      const reference = historicalRate.lastUpdated.slice(0,10);
+      setEstimate({ key: inputs, day: reference, fx: historicalRate.exchange });
+      const weightInGrams = settings.weightUnit === 'ounces' ? numericWeight * GRAMS_PER_OUNCE : numericWeight;
+      const estimatedPrice = weightInGrams * historicalRate.rates[purity];
+      setPurchasePrice(estimatedPrice.toFixed(2));
+      setBasisMessage(`Estimated ${formatCurrency(estimatedPrice, currency)} from ${reference} ${purity} gold.`);
+      if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      if (token !== generation.current) return;
+      setBasisMessage('Could not estimate right now. You can still enter the receipt value manually.');
+    } finally {
+      if (token === generation.current) setIsEstimatingBasis(false);
+    }
   };
 
-  const handlePressOut = () => {
-    Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }).start();
-  };
-
-  const currencySymbol = CURRENCIES.find((c) => c.value === settings.currency)?.symbol ?? '$';
+  const currencySymbol = CURRENCIES.find((c) => c.value === currency)?.symbol ?? '$';
   const weightAbbr = settings.weightUnit === 'grams' ? 'g' : 'oz';
 
   return (
@@ -109,19 +216,20 @@ export default function AddItemScreen() {
             <Text style={styles.label}>CATEGORY</Text>
             <View style={styles.categoryRow}>
               {CATEGORIES.map((cat) => {
-                const IconComp = CATEGORY_ICONS[cat.icon];
                 const isSelected = category === cat.value;
                 return (
                   <TouchableOpacity
                     key={cat.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: isSelected }}
                     style={[styles.categoryChip, isSelected && styles.categoryChipActive]}
                     onPress={() => {
                       setCategory(cat.value);
                       if (Platform.OS !== 'web') Haptics.selectionAsync();
                     }}
                   >
-                    {IconComp && <IconComp size={16} color={isSelected ? Colors.gold : Colors.textTertiary} />}
-                    <Text style={[styles.categoryChipText, isSelected && styles.categoryChipTextActive]}>
+                    <ChoiceArt kind={cat.value} selected={isSelected} />
+                    <Text adjustsFontSizeToFit numberOfLines={1} style={[styles.categoryChipText, isSelected && styles.categoryChipTextActive]}>
                       {cat.label}
                     </Text>
                   </TouchableOpacity>
@@ -134,7 +242,7 @@ export default function AddItemScreen() {
             <Text style={styles.label}>ITEM NAME *</Text>
             <TextInput
               style={styles.input}
-              placeholder="e.g. Wedding Necklace, Gold Bar 50g"
+              placeholder={{ jewelry: 'e.g. Wedding jhumkas', coin: 'e.g. Diwali coin', bar: 'e.g. 50 g bullion', heirloom: 'e.g. Nani’s pendant' }[category]}
               placeholderTextColor={Colors.textTertiary}
               value={name}
               onChangeText={setName}
@@ -189,29 +297,146 @@ export default function AddItemScreen() {
           )}
 
           <View style={styles.section}>
+            <Text style={styles.label}>PURCHASE PERIOD</Text>
+            <View style={styles.basisCard}>
+              <View style={styles.basisIntroRow}>
+                <View style={styles.basisIconWrap}>
+                  <Calendar size={16} color={Colors.gold} />
+                </View>
+                <View style={styles.basisIntroText}>
+                  <Text style={styles.basisTitle}>Month and year are enough.</Text>
+                  <Text style={styles.basisCopy}>
+                    Month estimates use the last available close in that month. Exact dates require a matching close.
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.dateModeRow}>
+                <TouchableOpacity
+                  style={[styles.dateModeBtn, !useExactDate && styles.dateModeBtnActive]}
+                  onPress={() => setUseExactDate(false)}
+                >
+                  <Text style={[styles.dateModeText, !useExactDate && styles.dateModeTextActive]}>Month/year</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.dateModeBtn, useExactDate && styles.dateModeBtnActive]}
+                  onPress={() => setUseExactDate(true)}
+                >
+                  <Text style={[styles.dateModeText, useExactDate && styles.dateModeTextActive]}>Exact date</Text>
+                </TouchableOpacity>
+              </View>
+
+              {!useExactDate ? (
+                <>
+                  <View style={styles.yearStepper}>
+                    <TouchableOpacity
+                      style={styles.yearBtn}
+                      onPress={() => setSelectedYear((year) => Math.max(1900, year - 1))}
+                    >
+                      <Text style={styles.yearBtnText}>-</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.yearText}>{selectedYear}</Text>
+                    <TouchableOpacity
+                      style={styles.yearBtn}
+                      onPress={() => {
+                        setSelectedYear((year) => {
+                          const nextYear = Math.min(currentYear, year + 1);
+                          if (nextYear === currentYear && selectedMonth > currentMonthIndex) {
+                            setSelectedMonth(currentMonthIndex);
+                          }
+                          return nextYear;
+                        });
+                      }}
+                    >
+                      <Text style={styles.yearBtnText}>+</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={styles.monthGrid}>
+                    {MONTHS.map((month, index) => {
+                      const isSelected = selectedMonth === index;
+                      const isFutureMonth = selectedYear === currentYear && index > currentMonthIndex;
+                      return (
+                        <TouchableOpacity
+                          key={month}
+                          style={[
+                            styles.monthChip,
+                            isSelected && styles.monthChipActive,
+                            isFutureMonth && styles.monthChipDisabled,
+                          ]}
+                          onPress={() => setSelectedMonth(index)}
+                          disabled={isFutureMonth}
+                        >
+                          <Text
+                            style={[
+                              styles.monthChipText,
+                              isSelected && styles.monthChipTextActive,
+                              isFutureMonth && styles.monthChipTextDisabled,
+                            ]}
+                          >
+                            {month}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={styles.basisHint}>Reference month: {monthEndDate.slice(0, 7)}</Text>
+                </>
+              ) : (
+                <>
+                  <View style={styles.inputWithIcon}>
+                    <Calendar size={16} color={Colors.textTertiary} />
+                    <TextInput
+                      style={styles.inputInner}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor={Colors.textTertiary}
+                      value={purchaseDate}
+                      onChangeText={setPurchaseDate}
+                    />
+                  </View>
+                  <Text style={styles.basisHint}>Receipt date handy? Lovely. If not, month/year is built for that.</Text>
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[styles.estimateButton, isEstimatingBasis && styles.estimateButtonDisabled]}
+                onPress={handleEstimateCostBasis}
+                disabled={isEstimatingBasis}
+              >
+                <Text style={styles.estimateButtonText}>
+                  {isEstimatingBasis ? 'Estimating...' : 'Estimate cost basis'}
+                </Text>
+              </TouchableOpacity>
+              <Text style={styles.basisMessage}>{basisMessage}</Text>
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <View style={styles.categoryRow}>
+              {CURRENCIES.map(c => (
+                <TouchableOpacity key={c.value}
+                  style={[styles.categoryChip, currency === c.value && styles.categoryChipActive]}
+                  onPress={() => setCurrency(c.value)}>
+                  <Text>{c.value}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             <Text style={styles.label}>PURCHASE PRICE ({currencySymbol})</Text>
             <TextInput
               style={styles.input}
               placeholder="0.00"
               placeholderTextColor={Colors.textTertiary}
               value={purchasePrice}
-              onChangeText={setPurchasePrice}
+              onChangeText={value => {
+                generation.current++;
+                setIsEstimatingBasis(false);
+                setEstimate(undefined);
+                setPurchasePrice(value);
+                setBasisMessage('Manual purchase amount');
+              }}
               keyboardType="decimal-pad"
             />
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.label}>PURCHASE DATE</Text>
-            <View style={styles.inputWithIcon}>
-              <Calendar size={16} color={Colors.textTertiary} />
-              <TextInput
-                style={styles.inputInner}
-                placeholder="YYYY-MM-DD"
-                placeholderTextColor={Colors.textTertiary}
-                value={purchaseDate}
-                onChangeText={setPurchaseDate}
-              />
-            </View>
+            <Text style={styles.fieldNote}>Auto-estimated when possible, editable when you know the actual bill.</Text>
           </View>
 
           <View style={styles.section}>
@@ -245,18 +470,9 @@ export default function AddItemScreen() {
             </View>
           </View>
 
-          <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-            <TouchableOpacity
-              style={styles.saveButton}
-              onPress={handleSave}
-              onPressIn={handlePressIn}
-              onPressOut={handlePressOut}
-              activeOpacity={0.9}
-              testID="save-item-button"
-            >
-              <Text style={styles.saveButtonText}>Add to Collection</Text>
-            </TouchableOpacity>
-          </Animated.View>
+          <SoftPress style={styles.saveButton} onPress={handleSave} testID="save-item-button">
+            <Text style={styles.saveButtonText}>Add to Collection</Text>
+          </SoftPress>
 
           <View style={{ height: 40 }} />
         </ScrollView>
@@ -294,8 +510,8 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontFamily: Colors.fontDisplay,
-    fontSize: 24,
-    fontWeight: '500' as const,
+    fontSize: 21,
+    fontWeight: '700',
     color: Colors.textPrimary,
     letterSpacing: 0,
   },
@@ -307,11 +523,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   label: {
-    fontSize: 10,
-    fontWeight: '500' as const,
-    color: Colors.textTertiary,
+    fontSize: 13,
+    fontWeight: '600',
+    color: Colors.textSecondary,
     marginBottom: 8,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   categoryRow: {
     flexDirection: 'row',
@@ -319,15 +535,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: Colors.radiusMd,
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.cardBorder,
+    flex: 1, alignItems: 'center', paddingHorizontal: 2, paddingVertical: 8,
+    gap: 4, backgroundColor: Colors.card, borderColor: Colors.cardBorder,
+    borderWidth: 1.5, borderRadius: Colors.radiusMd,
   },
   categoryChipActive: {
     backgroundColor: Colors.goldMuted,
@@ -372,6 +582,13 @@ const styles = StyleSheet.create({
   textArea: {
     minHeight: 70,
   },
+  fieldNote: {
+    fontSize: 11,
+    fontWeight: '500' as const,
+    color: Colors.textTertiary,
+    marginTop: 8,
+    lineHeight: 16,
+  },
   row: {
     flexDirection: 'row',
     gap: 12,
@@ -406,6 +623,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderBottomWidth: 1,
     borderBottomColor: Colors.cardBorder,
+    borderRadius: 22,
   },
   purityOptionActive: {
     backgroundColor: Colors.goldSubtle,
@@ -419,9 +637,166 @@ const styles = StyleSheet.create({
     color: Colors.gold,
     fontWeight: '600' as const,
   },
-  saveButton: {
-    backgroundColor: Colors.gold,
+  basisCard: {
+    backgroundColor: Colors.card,
+    borderRadius: Colors.radiusLg,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    padding: 14,
+  },
+  basisIntroRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 14,
+  },
+  basisIconWrap: {
+    width: 34,
+    height: 34,
     borderRadius: Colors.radiusMd,
+    backgroundColor: Colors.goldSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  basisIntroText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  basisTitle: {
+    fontFamily: Colors.fontDisplay,
+    fontSize: 18,
+    fontWeight: '500' as const,
+    color: Colors.textPrimary,
+    letterSpacing: 0,
+  },
+  basisCopy: {
+    fontSize: 12,
+    fontWeight: '500' as const,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+    marginTop: 3,
+  },
+  dateModeRow: {
+    flexDirection: 'row',
+    backgroundColor: Colors.goldSubtle,
+    borderRadius: Colors.radiusMd,
+    padding: 3,
+    marginBottom: 14,
+  },
+  dateModeBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 9,
+    borderRadius: Colors.radiusMd,
+  },
+  dateModeBtnActive: {
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  dateModeText: {
+    fontSize: 12,
+    fontWeight: '700' as const,
+    color: Colors.textTertiary,
+  },
+  dateModeTextActive: {
+    color: Colors.textPrimary,
+  },
+  yearStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  yearBtn: {
+    width: 38,
+    height: 34,
+    borderRadius: Colors.radiusMd,
+    backgroundColor: Colors.goldSubtle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+  },
+  yearBtnText: {
+    fontSize: 18,
+    fontWeight: '600' as const,
+    color: Colors.goldDark,
+  },
+  yearText: {
+    fontFamily: Colors.fontNumber,
+    fontSize: 24,
+    fontWeight: '500' as const,
+    color: Colors.textPrimary,
+  },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  monthChip: {
+    width: '23%' as any,
+    minWidth: 58,
+    flexGrow: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.cardBorder,
+    backgroundColor: Colors.background,
+  },
+  monthChipActive: {
+    backgroundColor: Colors.goldMuted,
+    borderColor: Colors.gold,
+  },
+  monthChipDisabled: {
+    opacity: 0.38,
+  },
+  monthChipText: {
+    fontSize: 12,
+    fontWeight: '700' as const,
+    color: Colors.textSecondary,
+  },
+  monthChipTextActive: {
+    color: Colors.goldDark,
+  },
+  monthChipTextDisabled: {
+    color: Colors.textTertiary,
+  },
+  basisHint: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    color: Colors.textTertiary,
+    marginTop: 10,
+    lineHeight: 16,
+  },
+  estimateButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.textPrimary,
+    borderRadius: Colors.radiusMd,
+    paddingVertical: 12,
+    marginTop: 14,
+  },
+  estimateButtonDisabled: {
+    opacity: 0.65,
+  },
+  estimateButtonText: {
+    fontSize: 13,
+    fontWeight: '700' as const,
+    color: Colors.white,
+    letterSpacing: 0.2,
+  },
+  basisMessage: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    color: Colors.textSecondary,
+    lineHeight: 16,
+    marginTop: 10,
+  },
+  saveButton: {
+    backgroundColor: Colors.textPrimary,
+    borderRadius: 28,
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,

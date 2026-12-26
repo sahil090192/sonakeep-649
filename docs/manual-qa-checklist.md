@@ -5,7 +5,7 @@ Use this checklist for pre-TestFlight validation and release-candidate verificat
 ## Test setup
 
 - Run the latest target branch locally or install the latest preview build
-- Verify `.env` contains a valid `EXPO_PUBLIC_METAL_PRICE_API_KEY` when testing live-rate behavior
+- Verify `.env` contains a valid `EXPO_PUBLIC_PRICING_ORIGIN` when testing live-rate behavior
 - Run at least one pass on a small iPhone-sized device and one pass on a larger iPhone size
 - Start one pass from a fresh install / empty storage state
 - Start another pass with several existing items already stored
@@ -84,7 +84,7 @@ Use this checklist for pre-TestFlight validation and release-candidate verificat
 - [ ] Live rates display when API key and network are available
 - [ ] Cached state appears clearly when app reopens on the same day
 - [ ] Fallback state appears clearly when live fetch is unavailable and no cache exists
-- [ ] Last updated text is coherent in all three cases: live, cached, fallback
+- [ ] Last updated text is coherent in all three cases: live, cached, unavailable
 - [ ] 24K spot price and per-ounce values look reasonable
 - [ ] 22K / 18K / 14K derived prices move consistently with 24K
 - [ ] Daily change text behaves correctly when insufficient prior data exists

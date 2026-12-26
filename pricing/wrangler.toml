@@ -1,0 +1,13 @@
+name = "sonakeep-prices"
+main = "worker.mjs"
+compatibility_date = "2025-09-01"
+[triggers]
+crons = ["15 * * * *"]
+[[kv_namespaces]]
+binding = "PRICES"
+id = "REPLACE_WITH_NAMESPACE_ID"
+
+[vars]
+RIGHTS_APPROVED = "no"
+RIGHTS_UNTIL = ""
+HISTORY_START = ""

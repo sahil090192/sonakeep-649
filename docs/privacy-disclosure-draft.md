@@ -4,7 +4,7 @@ This document is the current working draft for App Store privacy disclosures and
 
 ## Product behavior covered by this draft
 
-SonaKeep v1 is a local-first gold portfolio tracker. Users manually enter portfolio items, app settings are stored locally on-device, and the app optionally fetches public gold price data from a third-party pricing API.
+SonaKeep v1 is a local-first gold portfolio tracker. Users manually enter portfolio items, app settings are stored locally on-device, and the app optionally fetches public gold price data from the SonaKeep pricing service.
 
 ## Current data handling summary
 
@@ -14,7 +14,7 @@ SonaKeep v1 is a local-first gold portfolio tracker. Users manually enter portfo
 - Cached gold price responses and timestamps used for display fallback behavior
 
 ### Data sent off device
-- Requests to the configured gold-rate provider for public market pricing data
+- Current or historical price requests include a date or month for historical lookups. Confirm hosting logs and IP retention before release. The provider receives independent scheduled requests.
 
 ### Data not collected in v1
 - Account registration data

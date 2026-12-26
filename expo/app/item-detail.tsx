@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import { GoldArt } from '@/components/GoldArt';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +9,6 @@ import {
   Alert,
   Platform,
   TextInput,
-  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -26,24 +26,14 @@ import {
   TrendingDown,
   Check,
   X,
-  Gem,
-  CircleDollarSign,
-  RectangleHorizontal,
-  Crown,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import Colors from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useGold, useItemById } from '@/contexts/GoldContext';
-import { formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
+import { getHistoricalGoldRate } from '@/utils/goldRateService';
+import { basisIn, formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
 import { CATEGORIES, PURITIES } from '@/constants/goldData';
-import { GoldPurity, GoldCategory } from '@/types/gold';
-
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ size: number; color: string }>> = {
-  gem: Gem,
-  'circle-dollar-sign': CircleDollarSign,
-  'rectangle-horizontal': RectangleHorizontal,
-  crown: Crown,
-};
+import { Currency, GoldPurity, GoldCategory } from '@/types/gold';
 
 export default function ItemDetailScreen() {
   const insets = useSafeAreaInsets();
@@ -59,13 +49,8 @@ export default function ItemDetailScreen() {
   const [editCategory, setEditCategory] = useState<GoldCategory>('jewelry');
   const [editLocation, setEditLocation] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editCurrency, setEditCurrency] = useState<Currency>();
   const [editPurchasePrice, setEditPurchasePrice] = useState('');
-
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  React.useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, []);
 
   React.useEffect(() => {
     if (item) {
@@ -76,6 +61,7 @@ export default function ItemDetailScreen() {
       setEditLocation(item.location);
       setEditNotes(item.notes);
       setEditPurchasePrice(String(item.purchasePrice));
+      setEditCurrency(item.purchaseCurrency);
     }
   }, [item]);
 
@@ -98,9 +84,9 @@ export default function ItemDetailScreen() {
   const dailyChange = getItemDailyChange(item, settings.currency, dailyChangePerGram24K);
   const isPositive = dailyChange >= 0;
   const catInfo = CATEGORIES.find((c) => c.value === item.category);
-  const IconComp = catInfo ? CATEGORY_ICONS[catInfo.icon] : null;
-  const gainLoss = currentValue - item.purchasePrice;
-  const gainLossPercent = item.purchasePrice > 0 ? (gainLoss / item.purchasePrice) * 100 : 0;
+  const basis = basisIn(item, settings.currency);
+  const gainLoss = currentValue - (basis ?? 0);
+  const gainLossPercent = basis ? (gainLoss / basis) * 100 : 0;
 
   const handleDelete = () => {
     Alert.alert(
@@ -127,6 +113,13 @@ export default function ItemDetailScreen() {
       return;
     }
     if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const amount = Number(editPurchasePrice);
+    if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(Number(editWeight)) || Number(editWeight) <= 0)
+      return Alert.alert('Check weight and price');
+    if (amount && !editCurrency) return Alert.alert('Confirm the original purchase currency');
+    const changed = amount !== item.purchasePrice || editCurrency !== item.purchaseCurrency;
+    if (item.basisSource === 'estimate' && !changed && (Number(editWeight) !== item.weight || editPurity !== item.purity))
+      return Alert.alert('Estimate no longer valid', 'Clear the estimated price or replace it with your receipt.');
     updateItem(item.id, {
       name: editName.trim(),
       weight: Number(editWeight) || item.weight,
@@ -134,7 +127,10 @@ export default function ItemDetailScreen() {
       category: editCategory,
       location: editLocation.trim(),
       notes: editNotes.trim(),
-      purchasePrice: Number(editPurchasePrice) || 0,
+      purchasePrice: amount,
+      purchaseCurrency: editCurrency,
+      basisSource: changed ? 'confirmed' : item.basisSource,
+      quoteDate: changed && !item.purchaseFx ? undefined : item.quoteDate,
     });
     setIsEditing(false);
   };
@@ -157,7 +153,7 @@ export default function ItemDetailScreen() {
   };
 
   return (
-    <Animated.View style={[styles.container, { paddingTop: insets.top, opacity: fadeAnim }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.headerBar}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} testID="item-detail-back-button">
           <ArrowLeft size={20} color={Colors.textPrimary} />
@@ -188,7 +184,7 @@ export default function ItemDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.heroSection}>
           <View style={styles.heroIcon}>
-            {IconComp && <IconComp size={32} color={Colors.gold} />}
+            <GoldArt kind={item.category} size={66} />
           </View>
           {isEditing ? (
             <TextInput
@@ -213,21 +209,21 @@ export default function ItemDetailScreen() {
                 {settings.privacyMode ? '••••••' : formatCurrency(currentValue, settings.currency)}
               </Text>
             </View>
-            <View style={styles.valueRight}>
+            {liveRates && Number.isFinite(dailyChange) && !settings.privacyMode && <View style={styles.valueRight}>
               <View style={[styles.changeBadge, isPositive ? styles.changeBadgeGreen : styles.changeBadgeRed]}>
                 {isPositive ? <TrendingUp size={12} color={Colors.green} /> : <TrendingDown size={12} color={Colors.red} />}
                 <Text style={[styles.changeVal, isPositive ? { color: Colors.green } : { color: Colors.red }]}>
                   {isPositive ? '+' : ''}{dailyChange.toFixed(2)}
                 </Text>
               </View>
-              <Text style={styles.changeSub}>24h change</Text>
-            </View>
+              <Text style={styles.changeSub}>vs prior UTC close</Text>
+            </View>}
           </View>
-          {item.purchasePrice > 0 && (
+          {liveRates && !settings.privacyMode && basis !== null && (
             <View style={styles.gainRow}>
               <Text style={styles.gainLabel}>Total P/L from purchase</Text>
               <Text style={[styles.gainValue, gainLoss >= 0 ? { color: Colors.green } : { color: Colors.red }]}>
-                {gainLoss >= 0 ? '+' : ''}{formatCurrency(Math.abs(gainLoss), settings.currency)} ({gainLossPercent.toFixed(1)}%)
+                {gainLoss >= 0 ? '+' : '−'}{formatCurrency(Math.abs(gainLoss), settings.currency)} ({gainLossPercent.toFixed(1)}%)
               </Text>
             </View>
           )}
@@ -249,6 +245,14 @@ export default function ItemDetailScreen() {
                 />
               </View>
               <View style={styles.editRow}>
+                <Text style={styles.editLabel}>ORIGINAL CURRENCY</Text>
+                <View style={{ flexDirection: 'row', gap: 20 }}>
+                  {(['USD', 'INR', 'AED'] as const).map(c => (
+                    <TouchableOpacity key={c} onPress={() => setEditCurrency(c)} style={{ paddingVertical: 10 }}>
+                      <Text>{editCurrency === c ? '✓ ' : ''}{c}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
                 <Text style={styles.editLabel}>PURCHASE PRICE</Text>
                 <TextInput
                   style={styles.editInput}
@@ -282,8 +286,21 @@ export default function ItemDetailScreen() {
             <>
               <DetailRow icon={<Weight size={16} color={Colors.gold} />} label="Weight" value={formatWeight(item.weight, item.weightUnit)} />
               <DetailRow icon={<ShieldCheck size={16} color={Colors.gold} />} label="Purity" value={`${item.purity} (${(PURITIES.find(p => p.value === item.purity)?.factor ?? 0) * 100}%)`} />
-              <DetailRow icon={<Tag size={16} color={Colors.gold} />} label="Purchase Price" value={item.purchasePrice > 0 ? formatCurrency(item.purchasePrice, settings.currency) : 'Not set'} />
-              <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Purchase Date" value={item.purchaseDate || 'Not set'} />
+              <DetailRow icon={<Tag size={16} color={Colors.gold} />} label={item.basisSource === 'estimate' ? 'Metal estimate' : 'Purchase price'} value={settings.privacyMode ? '••••' : !item.purchasePrice ? 'Not set' : item.purchaseCurrency ? formatCurrency(item.purchasePrice, item.purchaseCurrency) : 'Edit to confirm currency'} />
+              <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Purchase Date" value={item.purchasePrecision === 'month' ? item.purchaseDate.slice(0, 7) : item.purchaseDate || 'Not set'} />
+              {!!item.quoteDate && <DetailRow icon={<Calendar size={16} color={Colors.gold} />} label="Reference close" value={item.quoteDate} />}
+              {!settings.privacyMode && item.purchasePrice > 0 && item.purchaseCurrency && basis === null && (
+                <TouchableOpacity style={{ paddingVertical: 14 }} onPress={async () => {
+                  try {
+                    const q = await getHistoricalGoldRate(item.purchaseDate, item.purchaseCurrency!, item.purchasePrecision === 'month');
+                    updateItem(item.id, { purchaseFx: q.exchange, quoteDate: q.lastUpdated.slice(0,10) });
+                  } catch {
+                    Alert.alert('Historical FX unavailable', 'The original amount is preserved. This item is excluded from converted gains.');
+                  }
+                }}>
+                  <Text style={{ color: Colors.action }}>Load historical FX for {item.purchasePrecision === 'month' ? item.purchaseDate.slice(0,7) : item.purchaseDate}</Text>
+                </TouchableOpacity>
+              )}
               <DetailRow icon={<MapPin size={16} color={Colors.gold} />} label="Location" value={item.location || 'Not set'} />
               {item.notes ? <DetailRow icon={<FileText size={16} color={Colors.gold} />} label="Notes" value={item.notes} /> : null}
             </>
@@ -298,7 +315,7 @@ export default function ItemDetailScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -351,8 +368,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
   },
   saveBtn: {
-    backgroundColor: Colors.gold,
+    backgroundColor: Colors.textPrimary,
     borderColor: Colors.gold,
+    borderRadius: 28,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -365,7 +383,7 @@ const styles = StyleSheet.create({
   heroIcon: {
     width: 72,
     height: 72,
-    borderRadius: Colors.radiusLg,
+    borderRadius: 50,
     backgroundColor: Colors.goldSubtle,
     alignItems: 'center',
     justifyContent: 'center',
@@ -375,8 +393,8 @@ const styles = StyleSheet.create({
   },
   heroName: {
     fontFamily: Colors.fontDisplay,
-    fontSize: 34,
-    fontWeight: '500' as const,
+    fontSize: 29,
+    fontWeight: '700',
     color: Colors.textPrimary,
     textAlign: 'center',
     letterSpacing: -0.3,
@@ -400,11 +418,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   valueCard: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.peach,
     borderRadius: Colors.radiusLg,
     padding: 18,
     marginBottom: 20,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: Colors.cardBorder,
     position: 'relative',
     overflow: 'hidden',
@@ -414,7 +432,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 3,
+    height: 0,
     backgroundColor: Colors.gold,
   },
   valueRow: {
@@ -426,10 +444,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500' as const,
     color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   valueAmount: {
-    fontFamily: Colors.fontDisplay,
+    fontFamily: Colors.fontNumber,
     fontSize: 38,
     fontWeight: '500' as const,
     color: Colors.textPrimary,
@@ -469,7 +487,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 14,
     paddingTop: 14,
-    borderTopWidth: 1,
+    borderTopWidth: 0.5,
     borderTopColor: Colors.cardBorder,
   },
   gainLabel: {
@@ -489,7 +507,7 @@ const styles = StyleSheet.create({
     fontWeight: '500' as const,
     color: Colors.textSecondary,
     marginBottom: 14,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   detailRow: {
     flexDirection: 'row',
@@ -538,7 +556,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500' as const,
     color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   editInput: {
     backgroundColor: Colors.card,

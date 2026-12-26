@@ -1,7 +1,6 @@
 import { GoldItem, GoldPurity, PortfolioSummary, Currency, WeightUnit } from '@/types/gold';
 import {
   PURITIES,
-  CURRENCY_RATES,
   GRAMS_PER_OUNCE,
 } from '@/constants/goldData';
 
@@ -17,25 +16,25 @@ export function getWeightInGrams(item: GoldItem): number {
 
 export function getItemCurrentValue(
   item: GoldItem,
-  currency: Currency,
+  _currency: Currency,
   liveRates?: Record<GoldPurity, number>
 ): number {
   const weightInGrams = getWeightInGrams(item);
-  const rateUSD = liveRates ? liveRates[item.purity] : 0;
-  const currencyRate = CURRENCY_RATES[currency];
-  return weightInGrams * rateUSD * currencyRate;
+  const localRate = liveRates ? liveRates[item.purity] : Number.NaN;
+
+  return weightInGrams * localRate;
 }
 
 export function getItemDailyChange(
   item: GoldItem,
-  currency: Currency,
+  _currency: Currency,
   dailyChangePerGram24K: number
 ): number {
   const weightInGrams = getWeightInGrams(item);
-  const purityFactor = getPurityFactor(item.purity) / 0.999;
+  const purityFactor = getPurityFactor(item.purity);
   const changePerGram = dailyChangePerGram24K * purityFactor;
-  const currencyRate = CURRENCY_RATES[currency];
-  return weightInGrams * changePerGram * currencyRate;
+
+  return weightInGrams * changePerGram;
 }
 
 export function calculatePortfolio(
@@ -87,8 +86,24 @@ export function calculatePortfolio(
 }
 
 export function formatCurrency(amount: number, currency: Currency): string {
+  if (!Number.isFinite(amount)) return '—';
   const symbols: Record<Currency, string> = { USD: '$', INR: '₹', AED: 'د.إ' };
   const symbol = symbols[currency];
+
+  if (currency === 'INR') {
+    const absAmount = Math.abs(amount);
+    const sign = amount < 0 ? '-' : '';
+
+    if (absAmount >= 10000000) {
+      return `${sign}${symbol}${(absAmount / 10000000).toFixed(2)}Cr`;
+    }
+    if (absAmount >= 100000) {
+      return `${sign}${symbol}${(absAmount / 100000).toFixed(2)}L`;
+    }
+
+    return `${sign}${symbol}${absAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
   if (amount >= 1000000) {
     return `${symbol}${(amount / 1000000).toFixed(2)}M`;
   }
@@ -105,4 +120,30 @@ export function formatWeight(weight: number, unit: WeightUnit): string {
 
 export function getPurityFactor(purity: GoldPurity): number {
   return PURITIES.find((p) => p.value === purity)?.factor ?? 0.999;
+}
+
+// Missing legacy currency is unknown. Never infer it from today's display preference.
+export function basisIn(item: GoldItem, target: Currency): number | null {
+  const { purchasePrice: amount, purchaseCurrency: source, purchaseFx: fx } = item;
+  if (!source || !Number.isFinite(amount) || amount <= 0) return null;
+  if (source === target) return amount;
+  if (!fx || !(fx[source] > 0 && fx[target] > 0)) return null;
+  const result = amount / fx[source] * fx[target];
+  return Number.isFinite(result) && result > 0 ? result : null;
+}
+
+export function coveredReturn(items: GoldItem[], currency: Currency, rates?: Record<GoldPurity, number>) {
+  let gain = 0;
+  let count = 0;
+  let estimates = 0;
+  for (const item of items) {
+    if (item.status !== 'active') continue;
+    const basis = basisIn(item, currency);
+    const value = getItemCurrentValue(item, currency, rates);
+    if (basis === null || !Number.isFinite(value)) continue;
+    gain += value - basis;
+    count++;
+    if (item.basisSource === 'estimate') estimates++;
+  }
+  return { gain, count, estimates };
 }

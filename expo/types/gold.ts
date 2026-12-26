@@ -12,6 +12,11 @@ export interface GoldItem {
   weightUnit: WeightUnit;
   purity: GoldPurity;
   purchasePrice: number;
+  purchaseCurrency?: Currency;
+  purchaseFx?: Record<Currency, number>;
+  basisSource?: 'receipt' | 'estimate' | 'confirmed';
+  purchasePrecision?: 'day' | 'month';
+  quoteDate?: string;
   purchaseDate: string;
   location: string;
   photos: string[];
