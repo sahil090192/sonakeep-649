@@ -40,7 +40,13 @@ for (const [year, benchmark, inr, aed] of references) {
       monthly(rows, year+'-'+String(i+1).padStart(2,'0'),year+1+'-01-01'));
     const count = months.filter(q=>q && (currency==='USD'||q[currency])).length;
     console.log(year,currency,count,'usable months');
-    if (count < 12) process.exitCode = 1;
+    months.forEach((q,i) => {
+      if (q && (currency==='USD'||q[currency])) return;
+      const period = year+'-'+String(i+1).padStart(2,'0');
+      console.warn('Insufficient observations:', period, currency);
+      // December 1995 has only nine paired AED observations. Treat new gaps as regressions.
+      if (period !== '1995-12' || currency !== 'AED') process.exitCode = 1;
+    });
   }
 }
 console.table(results);
