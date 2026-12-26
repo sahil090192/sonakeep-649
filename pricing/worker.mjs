@@ -84,7 +84,8 @@ export default {
     const expires = Math.min(Date.parse(env.RIGHTS_UNTIL),
       key === 'latest' ? quote.timestamp + 4 * DAY : Date.now() + 30 * DAY);
     if (expires <= Date.now()) return new Response(null, { status: 410 });
-    const previous = key === 'latest' ? await read(date(quote.timestamp - DAY)) : undefined;
+    const priorDay = date(quote.timestamp - DAY);
+    const previous = key === 'latest' && priorDay >= env.HISTORY_START ? await read(priorDay) : undefined;
     return Response.json({ quote, previous, expires }, { headers: { 'Cache-Control': 'private, max-age=300' } });
   },
 };

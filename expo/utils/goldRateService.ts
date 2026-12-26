@@ -17,6 +17,7 @@ function validate(packet: Packet, key: string) {
       || q.timestamp > now + 300000) throw Error('Invalid quote');
   }
   check(packet.quote);
+  if (key === 'latest' && now - packet.quote.timestamp >= 4 * DAY) throw Error('Stale price');
   if (key !== 'latest' && day(packet.quote.timestamp) !== key) throw Error('Historical date mismatch');
   if (packet.previous) {
     check(packet.previous);

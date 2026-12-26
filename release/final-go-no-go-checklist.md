@@ -24,7 +24,7 @@ The release should proceed only if all P0 items are cleared and no unresolved P1
 - [ ] Mark-as-sold flow works on release candidate build
 - [ ] Privacy Mode hides value surfaces consistently
 - [ ] Biometric lock behaves correctly on supported devices
-- [ ] Rates screen labels live / cached / fallback state clearly
+- [ ] Rates screen labels live / cached / unavailable state clearly
 - [ ] Holdings search, filters, and sorting work correctly
 
 ## Data and trust

@@ -210,7 +210,7 @@ export default function SettingsScreen() {
                 </View>
                 <View style={styles.infoTextBlock}>
                   <Text style={styles.optionTitle}>Fallback behavior</Text>
-                  <Text style={styles.optionSubtitle}>When live pricing is unavailable, SonaKeep falls back to cached or built-in estimates and labels that state clearly in the Rates screen.</Text>
+                  <Text style={styles.optionSubtitle}>Rates shows when the market was last observed. If no verified price is available, values show a dash.</Text>
                 </View>
               </View>
             </View>

@@ -84,7 +84,7 @@ Use this checklist for pre-TestFlight validation and release-candidate verificat
 - [ ] Live rates display when API key and network are available
 - [ ] Cached state appears clearly when app reopens on the same day
 - [ ] Fallback state appears clearly when live fetch is unavailable and no cache exists
-- [ ] Last updated text is coherent in all three cases: live, cached, fallback
+- [ ] Last updated text is coherent in all three cases: live, cached, unavailable
 - [ ] 24K spot price and per-ounce values look reasonable
 - [ ] 22K / 18K / 14K derived prices move consistently with 24K
 - [ ] Daily change text behaves correctly when insufficient prior data exists

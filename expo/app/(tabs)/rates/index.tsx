@@ -40,7 +40,7 @@ export default function RatesScreen() {
   const unitLabel = settings.weightUnit === 'grams' ? 'g' : 'oz';
 
   const formatLastUpdated = () => {
-    if (!rateData?.lastUpdated) return 'No successful fetch yet';
+    if (!rateData?.lastUpdated) return 'Verified price unavailable';
     try {
       const d = new Date(rateData.lastUpdated);
       const now = new Date();

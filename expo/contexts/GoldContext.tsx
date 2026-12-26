@@ -50,7 +50,8 @@ export const [GoldProvider, useGold] = createContextHook(() => {
 
   const ratesQuery = useQuery({
     queryKey: ['gold-rates'],
-    queryFn: getGoldRates,
+    // Replace expired or revoked data in React Query too, not just on disk.
+    queryFn: async () => getGoldRates().catch(() => null),
     staleTime: 300000,
     refetchInterval: 3600000,
     retry: false,
