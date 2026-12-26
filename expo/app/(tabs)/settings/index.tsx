@@ -197,8 +197,8 @@ export default function SettingsScreen() {
                   <BarChart3 size={16} color={Colors.textTertiary} />
                 </View>
                 <View style={styles.infoTextBlock}>
-                  <Text style={styles.optionTitle}>Live gold rates</Text>
-                  <Text style={styles.optionSubtitle}>Valuation is based on current 24K spot pricing, with 22K, 18K, and 14K derived from purity factors.</Text>
+                  <Text style={styles.optionTitle}>Gold valuation</Text>
+                  <Text style={styles.optionSubtitle}>Rates lets you use an international price or your jeweller’s 24K quote. We adjust for purity and exclude making charges.</Text>
                 </View>
               </View>
             </View>
@@ -209,8 +209,8 @@ export default function SettingsScreen() {
                   <Database size={16} color={Colors.textTertiary} />
                 </View>
                 <View style={styles.infoTextBlock}>
-                  <Text style={styles.optionTitle}>Fallback behavior</Text>
-                  <Text style={styles.optionSubtitle}>Rates shows when the market was last observed. If no verified price is available, values show a dash.</Text>
+                  <Text style={styles.optionTitle}>When prices are missing</Text>
+                  <Text style={styles.optionSubtitle}>A dash means a price is unavailable. You can set a local rate even when offline.</Text>
                 </View>
               </View>
             </View>

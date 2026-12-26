@@ -171,7 +171,7 @@ export default function AddItemScreen() {
     const token = ++generation.current;
     const basisDate = effectivePurchaseDate;
     setIsEstimatingBasis(true);
-    setBasisMessage(`Looking up gold on ${basisDate}...`);
+    setBasisMessage(`Looking up gold for ${useExactDate ? basisDate : basisDate.slice(0, 7)}…`);
 
     try {
       const historicalRate = await getHistoricalGoldRate(basisDate, currency, !useExactDate);
@@ -185,7 +185,9 @@ export default function AddItemScreen() {
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
       if (token !== generation.current) return;
-      setBasisMessage('Could not estimate right now. You can still enter the receipt value manually.');
+      setBasisMessage(useExactDate
+        ? 'No matching price available. Try month and year, or enter the receipt amount.'
+        : 'No reliable monthly estimate available. Enter a receipt amount or leave it blank.');
     } finally {
       if (token === generation.current) setIsEstimatingBasis(false);
     }

@@ -31,7 +31,7 @@ function validate(packet: Packet, key: string) {
 
 async function read(key: string): Promise<Packet> {
   const url = priceEndpoint(key);
-  const slot = 'prices:v5:' + url;
+  const slot = 'prices:v5:' + (url.startsWith('http://127.0.0.1:') ? 'simulator/' + key : url);
   let saved: Packet | undefined;
   try {
     const raw = await AsyncStorage.getItem(slot);
@@ -39,7 +39,7 @@ async function read(key: string): Promise<Packet> {
   } catch { /* Invalid data is never used. */ }
   if (saved && (key !== 'latest' || Date.now() - saved.quote.timestamp < 1800000)) return saved;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const timer = setTimeout(() => controller.abort(), url.startsWith('http://127.0.0.1:') ? 30000 : 10000);
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) {

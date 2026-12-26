@@ -130,7 +130,9 @@ export default function ItemDetailScreen() {
       purchasePrice: amount,
       purchaseCurrency: editCurrency,
       basisSource: changed ? 'confirmed' : item.basisSource,
-      quoteDate: changed && !item.purchaseFx ? undefined : item.quoteDate,
+      // A receipt must never inherit the metal-weighted FX of an estimate.
+      purchaseFx: changed ? undefined : item.purchaseFx,
+      quoteDate: changed ? undefined : item.quoteDate,
     });
     setIsEditing(false);
   };
@@ -293,7 +295,7 @@ export default function ItemDetailScreen() {
                 <TouchableOpacity style={{ paddingVertical: 14 }} onPress={async () => {
                   try {
                     const q = await getHistoricalGoldRate(item.purchaseDate, item.purchaseCurrency!, item.purchasePrecision === 'month');
-                    updateItem(item.id, { purchaseFx: q.receiptExchange, quoteDate: q.lastUpdated.slice(0, item.purchasePrecision === 'month' ? 7 : 10) });
+                    updateItem(item.id, { purchaseFx: item.basisSource === 'estimate' ? q.exchange : q.receiptExchange, quoteDate: q.lastUpdated.slice(0, item.purchasePrecision === 'month' ? 7 : 10) });
                   } catch {
                     Alert.alert('Historical FX unavailable', 'The original amount is preserved. This item is excluded from converted gains.');
                   }
