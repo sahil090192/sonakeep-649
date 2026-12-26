@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/expo"
+export EXPO_NO_TELEMETRY=1
+device=$(xcrun simctl list devices available -j | node -e '
+let list = Object.entries(JSON.parse(require("fs").readFileSync(0,"utf8")).devices)
+  .filter(([key])=>key.includes(".iOS-")).flatMap(([,devices])=>devices)
+  .filter(d=>d.name.startsWith("iPhone"));
+let target=list.find(d=>d.name==="iPhone 18 Pro Max" && d.state==="Booted") ||
+  list.find(d=>d.state==="Booted") || list.find(d=>d.name==="iPhone 18 Pro Max") || list.at(-1);
+if(!target) throw Error("Install an iPhone simulator in Xcode first.");
+console.log(target.udid)')
+xcrun simctl bootstatus "$device" -b
+open -a Simulator --args -CurrentDeviceUDID "$device"
+if ! xcrun simctl get_app_container "$device" host.exp.Exponent app >/dev/null 2>&1; then
+  xcrun simctl install "$device" "$HOME/.expo/ios-simulator-app-cache/Expo-Go-54.0.6.tar.app"
+fi
+port=$(node -e 'const s=require("net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+(
+  for ((i=0;i<100;i++)); do
+    if curl -fs --max-time 2 "http://127.0.0.1:$port/status" | grep -q 'packager-status:running'; then
+      xcrun simctl openurl "$device" "exp://127.0.0.1:$port"
+      exit 0
+    fi
+    sleep 1
+  done
+  echo 'Metro did not become ready. Check the Expo output above.' >&2
+) &
+waiter=$!
+trap 'kill "$waiter" 2>/dev/null || true' EXIT
+EXPO_OFFLINE=1 ./node_modules/.bin/expo start --localhost --port "$port" --go
