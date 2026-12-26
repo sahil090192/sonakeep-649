@@ -38,16 +38,16 @@ bun install
 
 ### Configure environment variables
 
-Copy the example file and provide your Metalprice API key:
+For a hosted pricing service, copy the example and set its public origin. For the iOS simulator, run `bash start-ios.sh` from the repository root. See [local history setup](../pricing/README.md).
 
 ```bash
 cp .env.example .env
 ```
 
-Required variables:
+Optional configuration
 
 - `EXPO_PUBLIC_PRICING_ORIGIN` — public HTTPS origin of the SonaKeep Worker. No provider credentials belong in Expo.
-- Without a configured service the inventory still works. Unavailable market values show a dash.
+- Inventory and local rate overrides work offline. Missing market values show a dash.
 
 ### Start the app
 
@@ -92,7 +92,7 @@ bunx eas-cli build:configure
 
 ### Configure pricing
 
-Follow [the pricing release checklist](../pricing/README.md). Configure only the public service origin in EAS.
+Follow [pricing setup and validation](../pricing/README.md). Configure only the public service origin in EAS.
 
 ### Build commands
 

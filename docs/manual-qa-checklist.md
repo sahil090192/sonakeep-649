@@ -5,7 +5,7 @@ Use this checklist for pre-TestFlight validation and release-candidate verificat
 ## Test setup
 
 - Run the latest target branch locally or install the latest preview build
-- Verify `.env` contains a valid `EXPO_PUBLIC_PRICING_ORIGIN` when testing live-rate behavior
+- Use the simulator launcher or a configured HTTPS pricing origin
 - Run at least one pass on a small iPhone-sized device and one pass on a larger iPhone size
 - Start one pass from a fresh install / empty storage state
 - Start another pass with several existing items already stored
@@ -81,7 +81,10 @@ Use this checklist for pre-TestFlight validation and release-candidate verificat
 - [ ] Empty state trust cards render cleanly on fresh install
 
 ### 6. Rates screen
-- [ ] Live rates display when API key and network are available
+- [ ] Live prices load without a client key. Confirm dates, currency and purity.
+- [ ] Set INR 100000 per 10 g and verify 24K shows ₹10,000/g. Check 22K, holdings and item details.
+- [ ] Confirm daily movements disappear, USD remains independent and the INR override survives a restart. Clear with Use market rate.
+- [ ] Compare October 2005 INR and March 14, 2024 USD estimates. Confirm December 1995 AED remains unavailable and receipts can still be entered.
 - [ ] Cached state appears clearly when app reopens on the same day
 - [ ] Fallback state appears clearly when live fetch is unavailable and no cache exists
 - [ ] Last updated text is coherent in all three cases: live, cached, unavailable

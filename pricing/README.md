@@ -1,31 +1,27 @@
-# Pricing release gate
+# SonaKeep pricing
 
-Leave pricing off until the provider gives written approval. A paid plan alone is insufficient.
-Record approval privately and set a renewal reminder. Ask MetalpriceAPI via https://metalpriceapi.com/contact
+## Try it locally
 
-> Can our commercial iOS app display derived valuations, serve normalized USD gold and INR/AED quotes
-> through a public read-only endpoint, keep shared daily observations in KV, store purchase estimates
-> with the user's items and cache quotes on devices (4 days for latest, 30 for history)?
-> Please confirm termination obligations, the earliest continuous XAU/INR/AED date, UTC closing
-> convention, 365-day timeframe access, billable units and plan price.
+From the repository root, run `bash start-ios.sh` on a Mac with Xcode, Expo Go and the Expo dependencies installed. With no configured Worker origin the launcher starts a development-only loopback service. Current gold and FX need no key. For historical estimates put a single line `GOLD_API_KEY=your-key` in `pricing/.dev.vars` and restart the launcher. Keep this file private. The simulator service requests an entire calendar year on first use, coalesces matching requests and caches observations under ignored `pricing/.cache/`. It allows up to eight uncached years per rolling hour per process. Restarting does not reset the provider quota.
 
-1. Verify responses for a recent close, a weekend, a pre-2009 date and the earliest supported date.
-   Compare UTC dates, price direction and same-day FX against independent published observations.
-   Do not enable if the license or actual records differ from this contract.
-2. Create an isolated Cloudflare KV namespace using Wrangler, replace the placeholder ID and
-   configure a Worker rate limit. Store METAL_KEY with `wrangler secret put METAL_KEY`.
-   Retire any previous mobile key. Never log keys or request dates. Disable request logging at the edge.
-3. Set HISTORY_START to verified YYYY-MM-DD coverage and RIGHTS_UNTIL to the exclusive UTC end
-   of approved use. Set RIGHTS_APPROVED to yes only once cleared. Run `node --test pricing/*.test.mjs`
-   from the repo root after installing Expo dependencies, then `wrangler deploy` from pricing.
-4. Check /latest after the first hourly run at :15 UTC. Backfill processes up to 365 days per hour
-   newest first except 01:15 UTC, which reconciles the previous seven days. Verify cursor completion
-   and check missing dates against provider holidays. A missing day returns 404, never a guessed price.
-   To correct older gaps reset the cursor to the last affected UTC midnight in epoch milliseconds.
-5. Set EXPO_PUBLIC_PRICING_ORIGIN to the Worker HTTPS origin in local and EAS environments.
-   Rebuild. Check the timestamp and compare valuations in USD, INR and AED. Test offline and revoked access.
-6. Monitor Worker errors, KV reads, provider usage, last successful timestamp and archive cursor.
-   31-day budget assuming one billed request per endpoint: 744 latest + 31 reconciliation + ~51 initial
-   calls for 50 years. No client requests invoke the provider. Disable the trigger if usage differs.
-   On revocation disable access and purge KV per agreement. Offline copies cannot be remotely recalled
-   before expiry. Do not launch if immediate recall is required.
+In Rates, enter a jeweller's 24K amount per 1 g or 10 g. Local quotes are stored per currency on the device until cleared with **Use market rate**. A quote already reflects 99.9% fineness. We scale 22K by 0.916 / 0.999. Local overrides do not change purchase history or generate market movements.
+
+## Sources and calculations
+
+- [Gold-API](https://gold-api.com/docs) supplies XAU in USD per troy ounce. Use 31.1034768 g per troy ounce. [Terms §9](https://gold-api.com/terms) allow commercial mobile app use. [Pricing](https://gold-api.com/pricing) lists ten shared history/OHLC calls per hour on the free tier.
+- [Frankfurter v2](https://frankfurter.dev/) supplies blended INR and AED per USD. Join by UTC date. Ignore prepended business days and never substitute today's FX for historical FX.
+- Exact dates use a daily average. Month estimates average daily metal values in each currency with at least 12 observations in that currency. Receipt conversion uses the mean FX on paired days. Estimated metal conversion uses the ratio of the monthly metal values. Current prices show changes against the preceding UTC day's average when available.
+- These are intrinsic international metal estimates. They exclude stones, retail premiums, tax and making charges. Missing quotes remain unavailable. Enter receipts independently.
+
+## Checks
+
+Run `node --test pricing/*.test.mjs` offline after installing Expo dependencies. For live validation run `node --env-file=pricing/.dev.vars pricing/verify.mjs` with Node 20.19+ from the repository root. This consumes four history calls. It checks annual means against [World Bank monthly gold via DataHub](https://datahub.io/core/gold-prices) and [World Bank annual FX](https://data.worldbank.org/indicator/PA.NUS.FCRF). A 3% gold or 1% FX deviation triggers review. The benchmarks have different sampling conventions. These thresholds flag anomalies and do not guarantee accuracy on a specific day.
+
+December 2026 checks covered 1995, 2005, 2015 and 2024. Largest annual differences were 0.142% for gold and 0.128% for FX. December 1995 had only nine paired AED observations. That estimate stays unavailable. Separate samples confirmed February 1990 INR and November 2026 INR. Coverage between samples can vary.
+
+## Hosted service (separate deployment)
+
+1. Create a dedicated Cloudflare KV namespace and configure its ID in wrangler.toml. Set HISTORY_START to the oldest date you intend to support (the simulator starts at 1990-01-01). Keep upstream keys out of Expo and Git. From pricing/ use `wrangler secret put GOLD_API_KEY` and deploy with Wrangler. Retire unused secrets on any prior deployment.
+2. The scheduler updates spot at :15 and :45 UTC. At :15 it additionally works back one calendar year at a time or refreshes the trailing week at 01:15. A failed archive does not advance the cursor. Check logs for gaps and repeated failures. The public handler only reads KV. Configure rate limits and avoid retaining request paths or IPs in logs.
+3. Check /latest, /month/2005-10 and /2024-03-14 after backfill. Confirm 404 for missing observations. Use only the HTTPS service origin in EXPO_PUBLIC_PRICING_ORIGIN and rebuild. Without a hosted origin, production builds support inventory and manual rates only.
+4. Device caches recheck current quotes after 30 minutes and reject them after four days. Monthly estimates expire in one hour, daily estimates in 30 days. Saved purchases keep their original basis. Monitor provider terms, quota, cache usage and upstream timestamp freshness.

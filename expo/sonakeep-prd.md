@@ -94,7 +94,7 @@
 ### 3.5 Real-Time Gold Rates (MVP)
 **Priority:** P0
 
-- Live gold rate updates (by region/country)
+- International gold estimates in USD, INR and AED with per-currency local rates
 - Support for multiple purities (24K, 22K, 18K, etc.)
 - Historical rate charts
 - Price alerts (optional - P2)
@@ -181,7 +181,7 @@ As an advanced user, I want to:
 - **Authentication:** Firebase Auth / Auth0
 - **Storage:** Cloud Storage for images
 - **OCR:** Google Cloud Vision API / AWS Textract
-- **Gold Rates API:** GoldAPI.io or similar
+- **Gold Rates API:** Gold-API.com and Frankfurter blended FX
 
 ### 5.3 Data Architecture
 
