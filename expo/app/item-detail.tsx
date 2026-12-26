@@ -40,7 +40,7 @@ export default function ItemDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const item = useItemById(id ?? '');
-  const { settings, updateItem, deleteItem, liveRates, dailyChangePerGram24K } = useGold();
+  const { settings, updateItem, deleteItem, rateData, liveRates, dailyChangePerGram24K } = useGold();
   const [isEditing, setIsEditing] = useState(false);
 
   const [editName, setEditName] = useState('');
@@ -204,7 +204,7 @@ export default function ItemDetailScreen() {
           <View style={styles.valueAccent} />
           <View style={styles.valueRow}>
             <View>
-              <Text style={styles.valueLabel}>CURRENT VALUE</Text>
+              <Text style={styles.valueLabel}>{rateData?.source === 'manual' ? 'LOCAL RATE VALUE' : 'CURRENT VALUE'}</Text>
               <Text style={styles.valueAmount}>
                 {settings.privacyMode ? '••••••' : formatCurrency(currentValue, settings.currency)}
               </Text>

@@ -25,7 +25,7 @@ type SortOption = 'date' | 'value' | 'weight' | 'name';
 export default function HoldingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { settings, liveRates } = useGold();
+  const { settings, liveRates, rateData } = useGold();
   const activeItems = useActiveItems();
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<GoldCategory | null>(null);
@@ -99,7 +99,7 @@ export default function HoldingsScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>Holdings</Text>
+        <View><Text style={styles.title}>Holdings</Text>{rateData?.source === "manual" && <Text style={{ color: Colors.goldDark }}>Using local rate</Text>}</View>
         <SoftPress
           style={styles.addBtn}
           onPress={() => {

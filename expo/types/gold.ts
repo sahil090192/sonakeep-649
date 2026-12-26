@@ -44,6 +44,7 @@ export interface PortfolioSummary {
 }
 
 export interface AppSettings {
+  localRates?: Partial<Record<Currency, { perGram: number; savedAt: number }>>;
   currency: Currency;
   weightUnit: WeightUnit;
   privacyMode: boolean;

@@ -1,3 +1,4 @@
+import { LocalRateEditor } from '@/components/LocalRateEditor';
 import { GoldArt } from '@/components/GoldArt';
 import React from 'react';
 import {
@@ -59,7 +60,7 @@ export default function RatesScreen() {
     if (!rateData) return Colors.textTertiary;
     if (rateData.source === 'live') return Colors.green;
     if (rateData.source === 'cache') return Colors.textSecondary;
-    return Colors.red;
+    return Colors.goldDark;
   };
 
   const spotChange = getChangeForPurity('24K');
@@ -68,14 +69,14 @@ export default function RatesScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>Gold rates</Text>
         <View style={styles.lastUpdated}>
           <Clock size={12} color={Colors.textTertiary} />
           <Text style={styles.lastUpdatedText}>{formatLastUpdated()}</Text>
           {rateData?.source === 'live' ? (
             <Wifi size={12} color={Colors.green} />
-          ) : rateData ? (
+          ) : rateData?.source === 'cache' ? (
             <WifiOff size={12} color={sourceTone} />
           ) : null}
           {ratesLoading && <ActivityIndicator size="small" color={Colors.gold} />}
@@ -89,14 +90,14 @@ export default function RatesScreen() {
                 ? 'International metal value. Changes compare with the previous UTC day’s average.'
                 : rateData.source === 'cache'
                   ? 'Showing the last saved price.'
-                  : 'No verified price available.'}
+                  : 'Using your 24K price. Market changes are paused.'}
             </Text>
           </View>
         )}
 
         <View style={styles.spotCard}>
           <View pointerEvents="none" style={{ position: 'absolute', right: 10, top: 9 }}><GoldArt kind="bar" size={68} /></View>
-          <Text style={styles.spotLabel}>24K spot price</Text>
+          <Text style={styles.spotLabel}>{rateData?.source === 'manual' ? '24K local price' : '24K spot price'}</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit style={styles.spotValue}>
             {formatCurrency(getRateDisplay('24K'), settings.currency)}/{unitLabel}
           </Text>
@@ -112,7 +113,7 @@ export default function RatesScreen() {
               </Text>
             </View>
           )}
-          {!Number.isFinite(spotChange.change) && (
+          {rateData?.source !== 'manual' && !Number.isFinite(spotChange.change) && (
             <View style={styles.spotChangeRow}>
               <Text style={styles.noChangeText}>Prior UTC average unavailable.</Text>
             </View>
@@ -127,6 +128,8 @@ export default function RatesScreen() {
             </View>
           )}
         </View>
+
+        <LocalRateEditor key={settings.currency} />
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>

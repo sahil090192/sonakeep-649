@@ -5,7 +5,7 @@ import createContextHook from '@nkzw/create-context-hook';
 import { GoldItem, AppSettings, GoldPurity } from '@/types/gold';
 import { calculatePortfolio } from '@/utils/calculations';
 import { AppState } from 'react-native';
-import { getGoldRates, localize } from '@/utils/goldRateService';
+import { getGoldRates, localize, manualQuote } from '@/utils/goldRateService';
 
 const ITEMS_KEY = 'sonakeep_items';
 const SETTINGS_KEY = 'sonakeep_settings';
@@ -43,7 +43,6 @@ export const [GoldProvider, useGold] = createContextHook(() => {
       console.log('[GoldContext] Loading settings from storage');
       const stored = await AsyncStorage.getItem(SETTINGS_KEY);
       const parsed = stored ? { ...DEFAULT_SETTINGS, ...JSON.parse(stored) } as AppSettings : DEFAULT_SETTINGS;
-      console.log('[GoldContext] Loaded settings:', parsed);
       return parsed;
     },
   });
@@ -68,8 +67,8 @@ export const [GoldProvider, useGold] = createContextHook(() => {
     });
     return () => { clearInterval(tick); sub.remove(); };
   }, [queryClient]);
-  const rateData = useMemo(() => ratesQuery.data && ratesQuery.data.expires > clock
-    ? localize(ratesQuery.data, settings.currency) : null, [ratesQuery.data, settings.currency, clock]);
+  const rateData = useMemo(() => manualQuote(settings.localRates?.[settings.currency]) ?? (ratesQuery.data && ratesQuery.data.expires > clock
+    ? localize(ratesQuery.data, settings.currency) : null), [ratesQuery.data, settings.currency, settings.localRates, clock]);
 
   useEffect(() => {
     if (itemsQuery.data) {
@@ -96,7 +95,6 @@ export const [GoldProvider, useGold] = createContextHook(() => {
 
   const saveSettingsMutation = useMutation({
     mutationFn: async (newSettings: AppSettings) => {
-      console.log('[GoldContext] Saving settings:', newSettings);
       await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
       return newSettings;
     },

@@ -98,3 +98,24 @@ export async function getHistoricalGoldRate(date: string, currency: Currency, mo
     throw Error('No published average for this date');
   return formatted(await load(date), currency);
 }
+
+export type LocalRate = { perGram: number; savedAt: number };
+
+export function parseLocalRate(text: string, grams: 1 | 10) {
+  const amount = text.trim();
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) return null;
+  return Number(amount) / grams;
+}
+
+export function manualQuote(entry?: LocalRate) {
+  if (!entry || !Number.isFinite(entry.perGram) || entry.perGram <= 0 ||
+      entry.perGram >= 1e9 || !Number.isFinite(entry.savedAt) || entry.savedAt <= 0 ||
+      entry.savedAt > Date.now() + 300000) return null;
+  // A jeweller's 24K quote already includes its fineness.
+  const base = PURITIES.find(p => p.value === '24K')!.factor;
+  const rates = Object.fromEntries(PURITIES.map(p =>
+    [p.value, entry.perGram * (p.factor / base)])) as Record<GoldPurity, number>;
+  const saved = new Date(entry.savedAt);
+  return { rates, source: 'manual', sourceLabel: 'Local rate · ' + saved.toLocaleDateString(),
+    lastUpdated: saved.toISOString(), dailyChange: undefined, dailyChangePercent: undefined };
+}
