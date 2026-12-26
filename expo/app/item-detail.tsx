@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import { GoldArt } from '@/components/GoldArt';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,7 +9,6 @@ import {
   Alert,
   Platform,
   TextInput,
-  Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -26,24 +26,13 @@ import {
   TrendingDown,
   Check,
   X,
-  Gem,
-  CircleDollarSign,
-  RectangleHorizontal,
-  Crown,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import Colors from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useGold, useItemById } from '@/contexts/GoldContext';
 import { formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
 import { CATEGORIES, PURITIES } from '@/constants/goldData';
 import { GoldPurity, GoldCategory } from '@/types/gold';
-
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ size: number; color: string }>> = {
-  gem: Gem,
-  'circle-dollar-sign': CircleDollarSign,
-  'rectangle-horizontal': RectangleHorizontal,
-  crown: Crown,
-};
 
 export default function ItemDetailScreen() {
   const insets = useSafeAreaInsets();
@@ -60,12 +49,6 @@ export default function ItemDetailScreen() {
   const [editLocation, setEditLocation] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editPurchasePrice, setEditPurchasePrice] = useState('');
-
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  React.useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, []);
 
   React.useEffect(() => {
     if (item) {
@@ -98,7 +81,6 @@ export default function ItemDetailScreen() {
   const dailyChange = getItemDailyChange(item, settings.currency, dailyChangePerGram24K);
   const isPositive = dailyChange >= 0;
   const catInfo = CATEGORIES.find((c) => c.value === item.category);
-  const IconComp = catInfo ? CATEGORY_ICONS[catInfo.icon] : null;
   const gainLoss = currentValue - item.purchasePrice;
   const gainLossPercent = item.purchasePrice > 0 ? (gainLoss / item.purchasePrice) * 100 : 0;
 
@@ -157,7 +139,7 @@ export default function ItemDetailScreen() {
   };
 
   return (
-    <Animated.View style={[styles.container, { paddingTop: insets.top, opacity: fadeAnim }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.headerBar}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} testID="item-detail-back-button">
           <ArrowLeft size={20} color={Colors.textPrimary} />
@@ -188,7 +170,7 @@ export default function ItemDetailScreen() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.heroSection}>
           <View style={styles.heroIcon}>
-            {IconComp && <IconComp size={32} color={Colors.gold} />}
+            <GoldArt kind={item.category} size={66} />
           </View>
           {isEditing ? (
             <TextInput
@@ -298,7 +280,7 @@ export default function ItemDetailScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -351,8 +333,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.cardBorder,
   },
   saveBtn: {
-    backgroundColor: Colors.gold,
+    backgroundColor: Colors.textPrimary,
     borderColor: Colors.gold,
+    borderRadius: 28,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -365,7 +348,7 @@ const styles = StyleSheet.create({
   heroIcon: {
     width: 72,
     height: 72,
-    borderRadius: Colors.radiusLg,
+    borderRadius: 50,
     backgroundColor: Colors.goldSubtle,
     alignItems: 'center',
     justifyContent: 'center',
@@ -375,8 +358,8 @@ const styles = StyleSheet.create({
   },
   heroName: {
     fontFamily: Colors.fontDisplay,
-    fontSize: 34,
-    fontWeight: '500' as const,
+    fontSize: 29,
+    fontWeight: '700',
     color: Colors.textPrimary,
     textAlign: 'center',
     letterSpacing: -0.3,
@@ -400,11 +383,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   valueCard: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.peach,
     borderRadius: Colors.radiusLg,
     padding: 18,
     marginBottom: 20,
-    borderWidth: 1,
+    borderWidth: 0,
     borderColor: Colors.cardBorder,
     position: 'relative',
     overflow: 'hidden',
@@ -414,7 +397,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 3,
+    height: 0,
     backgroundColor: Colors.gold,
   },
   valueRow: {
@@ -426,10 +409,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500' as const,
     color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   valueAmount: {
-    fontFamily: Colors.fontDisplay,
+    fontFamily: Colors.fontNumber,
     fontSize: 38,
     fontWeight: '500' as const,
     color: Colors.textPrimary,
@@ -469,7 +452,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 14,
     paddingTop: 14,
-    borderTopWidth: 1,
+    borderTopWidth: 0.5,
     borderTopColor: Colors.cardBorder,
   },
   gainLabel: {
@@ -489,7 +472,7 @@ const styles = StyleSheet.create({
     fontWeight: '500' as const,
     color: Colors.textSecondary,
     marginBottom: 14,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   detailRow: {
     flexDirection: 'row',
@@ -538,7 +521,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500' as const,
     color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
   },
   editInput: {
     backgroundColor: Colors.card,

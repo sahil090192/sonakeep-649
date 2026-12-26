@@ -33,3 +33,18 @@ export function buildMetalPriceLatestUrl(): string | null {
 
   return url.toString();
 }
+
+export function buildMetalPriceHistoricalUrl(date: string): string | null {
+  const apiKey = getMetalPriceApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  const baseUrl = new URL(getMetalPriceApiUrl());
+  const url = new URL(date, `${baseUrl.origin}/v1/`);
+  url.searchParams.set('api_key', apiKey);
+  url.searchParams.set('base', DEFAULT_METAL_PRICE_BASE);
+  url.searchParams.set('currencies', DEFAULT_METAL_PRICE_CURRENCIES);
+
+  return url.toString();
+}

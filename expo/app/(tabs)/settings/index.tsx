@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -6,13 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
-  Animated,
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Eye, EyeOff, Scale, Info, Shield, Fingerprint, Smartphone, Database, BarChart3, Mail } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import Colors from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useGold } from '@/contexts/GoldContext';
 import { useBiometric } from '@/contexts/BiometricContext';
 import { CURRENCIES, WEIGHT_UNITS } from '@/constants/goldData';
@@ -22,11 +21,6 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, items } = useGold();
   const { isEnabled: biometricEnabled, isAvailable: biometricAvailable, biometricType, toggleBiometric } = useBiometric();
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, []);
 
   const handleCurrencyChange = (currency: Currency) => {
     if (Platform.OS !== 'web') Haptics.selectionAsync();
@@ -52,7 +46,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Animated.View style={[styles.container, { paddingTop: insets.top, opacity: fadeAnim }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <Text style={styles.title}>Settings</Text>
 
@@ -264,7 +258,7 @@ export default function SettingsScreen() {
           </View>
         </View>
       </ScrollView>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -275,25 +269,25 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingBottom: 100,
+    paddingBottom: 28,
   },
   title: {
     fontFamily: Colors.fontDisplay,
-    fontSize: 42,
-    fontWeight: '500' as const,
+    fontSize: 29,
+    fontWeight: '800',
     color: Colors.textPrimary,
     marginTop: 12,
-    marginBottom: 24,
-    letterSpacing: 0,
+    marginBottom: 16,
+    letterSpacing: -0.65,
   },
   section: {
-    marginBottom: 28,
+    marginBottom: 19,
   },
   sectionLabel: {
     fontSize: 10,
     fontWeight: '500' as const,
-    color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    color: Colors.goldDark,
+    letterSpacing: 0.45,
     marginBottom: 10,
   },
   optionGroup: {
@@ -310,6 +304,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderBottomWidth: 1,
     borderBottomColor: Colors.cardBorder,
+    paddingVertical: 12,
   },
   optionRowActive: {
     backgroundColor: Colors.goldSubtle,
@@ -332,7 +327,7 @@ const styles = StyleSheet.create({
   optionIcon: {
     width: 36,
     height: 36,
-    borderRadius: Colors.radiusMd,
+    borderRadius: 50,
     backgroundColor: Colors.goldSubtle,
     alignItems: 'center',
     justifyContent: 'center',

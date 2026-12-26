@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GoldPurity } from '@/types/gold';
 import { PURITIES, GRAMS_PER_OUNCE } from '@/constants/goldData';
-import { buildMetalPriceLatestUrl } from '@/config/runtime';
+import { buildMetalPriceHistoricalUrl, buildMetalPriceLatestUrl } from '@/config/runtime';
 
 const RATE_CACHE_KEY = 'sonakeep_gold_rate_cache_v2';
 const FETCH_TIMEOUT_MS = 10000;
@@ -24,6 +24,11 @@ interface RateCacheStore {
 interface FetchResult {
   pricePerOunceUSD: number;
   fetchedAt: string;
+}
+
+interface FetchFailure {
+  label: string;
+  message: string;
 }
 
 function getTodayDateString(): string {
@@ -90,6 +95,10 @@ function parsePricePerOunceUSD(data: unknown): number | null {
   return null;
 }
 
+export function parseGoldPricePerOunceUSD(data: unknown): number | null {
+  return parsePricePerOunceUSD(data);
+}
+
 async function fetchWithTimeout(url: string): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -101,11 +110,82 @@ async function fetchWithTimeout(url: string): Promise<Response> {
   }
 }
 
-async function fetchFromAPI(): Promise<FetchResult | null> {
+export async function getHistoricalGoldRate(date: string): Promise<GoldRateResult> {
+  const apiUrl = buildMetalPriceHistoricalUrl(date);
+  if (!apiUrl) {
+    const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
+    return buildResult(fallback, null, 'fallback', 'API key missing');
+  }
+
+  try {
+    console.log(`[GoldRateService] Fetching historical gold rate for ${date}...`);
+    const response = await fetchWithTimeout(apiUrl);
+
+    if (!response.ok) {
+      const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
+      return buildResult(fallback, null, 'fallback', `Historical API HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    const payload = data as { success?: unknown };
+    if (payload.success === false) {
+      const failure = getApiErrorLabel(data);
+      console.warn(`[GoldRateService] Historical ${failure.label}: ${failure.message}`);
+      const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
+      return buildResult(fallback, null, 'fallback', failure.label);
+    }
+
+    const pricePerOunceUSD = parsePricePerOunceUSD(data);
+    if (!pricePerOunceUSD) {
+      const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
+      return buildResult(fallback, null, 'fallback', 'Historical API response invalid');
+    }
+
+    const historical = buildCachedRate(pricePerOunceUSD, date, new Date().toISOString());
+    return buildResult(historical, null, 'live', 'Historical month-end rate');
+  } catch (e) {
+    console.error('[GoldRateService] Historical API fetch failed:', e);
+    const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, date, '');
+    return buildResult(fallback, null, 'fallback', 'Historical API fetch failed');
+  }
+}
+
+function getApiErrorLabel(data: unknown): FetchFailure {
+  if (!data || typeof data !== 'object') {
+    return {
+      label: 'API response unreadable',
+      message: 'The pricing API returned an unexpected non-object response.',
+    };
+  }
+
+  const payload = data as { error?: { statusCode?: unknown; code?: unknown; message?: unknown; info?: unknown } };
+  const statusCode = payload.error?.statusCode ?? payload.error?.code;
+  const message = payload.error?.message ?? payload.error?.info;
+
+  if (statusCode === 101 || statusCode === 102) {
+    return {
+      label: 'API key rejected',
+      message: typeof message === 'string' ? message : 'The pricing API rejected the configured API key.',
+    };
+  }
+
+  return {
+    label: 'API response invalid',
+    message: typeof message === 'string' ? message : 'The pricing API returned an unexpected response structure.',
+  };
+}
+
+async function fetchFromAPI(): Promise<{ result: FetchResult | null; failure: FetchFailure | null }> {
   const apiUrl = buildMetalPriceLatestUrl();
   if (!apiUrl) {
     console.warn('[GoldRateService] EXPO_PUBLIC_METAL_PRICE_API_KEY is not configured; skipping live rate fetch.');
-    return null;
+    return {
+      result: null,
+      failure: {
+        label: 'API key missing',
+        message: 'EXPO_PUBLIC_METAL_PRICE_API_KEY is not configured.',
+      },
+    };
   }
 
   try {
@@ -114,23 +194,46 @@ async function fetchFromAPI(): Promise<FetchResult | null> {
 
     if (!response.ok) {
       console.warn('[GoldRateService] API returned non-OK status:', response.status);
-      return null;
+      return {
+        result: null,
+        failure: {
+          label: 'API request failed',
+          message: `The pricing API returned HTTP ${response.status}.`,
+        },
+      };
     }
 
     const data = await response.json();
+    const payload = data as { success?: unknown };
+    if (payload.success === false) {
+      const failure = getApiErrorLabel(data);
+      console.warn(`[GoldRateService] ${failure.label}: ${failure.message}`);
+      return { result: null, failure };
+    }
+
     const pricePerOunceUSD = parsePricePerOunceUSD(data);
     if (!pricePerOunceUSD) {
-      console.warn('[GoldRateService] Unexpected API response structure');
-      return null;
+      const failure = getApiErrorLabel(data);
+      console.warn(`[GoldRateService] ${failure.label}: ${failure.message}`);
+      return { result: null, failure };
     }
 
     return {
-      pricePerOunceUSD,
-      fetchedAt: new Date().toISOString(),
+      result: {
+        pricePerOunceUSD,
+        fetchedAt: new Date().toISOString(),
+      },
+      failure: null,
     };
   } catch (e) {
     console.error('[GoldRateService] API fetch failed:', e);
-    return null;
+    return {
+      result: null,
+      failure: {
+        label: 'API fetch failed',
+        message: e instanceof Error ? e.message : 'The pricing API request failed.',
+      },
+    };
   }
 }
 
@@ -160,7 +263,12 @@ export interface GoldRateResult {
   sourceLabel: string;
 }
 
-function buildResult(current: CachedGoldRate, previous: CachedGoldRate | null, source: GoldRateSource): GoldRateResult {
+function buildResult(
+  current: CachedGoldRate,
+  previous: CachedGoldRate | null,
+  source: GoldRateSource,
+  sourceLabel?: string
+): GoldRateResult {
   const change = computeDailyChange(current, previous);
   return {
     rates: current.rates,
@@ -172,11 +280,11 @@ function buildResult(current: CachedGoldRate, previous: CachedGoldRate | null, s
     isLive: source === 'live',
     isFetching: false,
     source,
-    sourceLabel: source === 'live' ? 'Live data' : source === 'cache' ? 'Cached data' : 'Fallback estimate',
+    sourceLabel: sourceLabel ?? (source === 'live' ? 'Live data' : source === 'cache' ? 'Cached data' : 'Fallback estimate'),
   };
 }
 
-export async function getGoldRates(): Promise<GoldRateResult> {
+export async function getGoldRates(options: { forceRefresh?: boolean } = {}): Promise<GoldRateResult> {
   const todayStr = getTodayDateString();
   const cache = await loadCache();
 
@@ -184,12 +292,13 @@ export async function getGoldRates(): Promise<GoldRateResult> {
     cache.today && cache.today.date === todayStr && isReasonableSpotPrice(cache.today.pricePerOunceUSD)
   );
 
-  if (isCacheValid && cache.today) {
+  if (!options.forceRefresh && isCacheValid && cache.today) {
     console.log('[GoldRateService] Using cached rate for today:', todayStr, `${cache.today.pricePerOunceUSD}/oz`);
     return buildResult(cache.today, cache.yesterday, 'cache');
   }
 
-  const apiResult = await fetchFromAPI();
+  const apiFetch = await fetchFromAPI();
+  const apiResult = apiFetch.result;
 
   if (apiResult) {
     const newRate = buildCachedRate(apiResult.pricePerOunceUSD, todayStr, apiResult.fetchedAt);
@@ -208,7 +317,7 @@ export async function getGoldRates(): Promise<GoldRateResult> {
 
   console.log('[GoldRateService] No cache, no API. Using fallback rate.');
   const fallback = buildCachedRate(FALLBACK_PRICE_PER_OUNCE, todayStr, '');
-  return buildResult(fallback, null, 'fallback');
+  return buildResult(fallback, null, 'fallback', apiFetch.failure?.label);
 }
 
 function computeDailyChange(

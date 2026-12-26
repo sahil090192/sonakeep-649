@@ -1,31 +1,25 @@
-import React, { useRef, useEffect } from 'react';
+import { GoldArt } from '@/components/GoldArt';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  Animated,
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrendingUp, TrendingDown, BarChart3, Clock, Wifi, WifiOff } from 'lucide-react-native';
-import Colors from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useGold } from '@/contexts/GoldContext';
 import { PURITIES, CURRENCY_RATES, GRAMS_PER_OUNCE } from '@/constants/goldData';
 import { GoldPurity } from '@/types/gold';
+import { formatCurrency } from '@/utils/calculations';
 
 export default function RatesScreen() {
   const insets = useSafeAreaInsets();
   const { settings, liveRates, rateData, ratesLoading, dailyChangePerGram24K } = useGold();
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, []);
 
   const currencyRate = CURRENCY_RATES[settings.currency];
-  const currencySymbol = settings.currency === 'USD' ? '$' : settings.currency === 'INR' ? '₹' : 'د.إ';
-
   const getRateDisplay = (purity: GoldPurity) => {
     const baseRate = liveRates ? liveRates[purity] : 0;
     if (settings.weightUnit === 'grams') {
@@ -73,9 +67,9 @@ export default function RatesScreen() {
   const sourceTone = getSourceTone();
 
   return (
-    <Animated.View style={[styles.container, { paddingTop: insets.top, opacity: fadeAnim }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <Text style={styles.title}>Gold Rates</Text>
+        <Text style={styles.title}>Gold rates</Text>
         <View style={styles.lastUpdated}>
           <Clock size={12} color={Colors.textTertiary} />
           <Text style={styles.lastUpdatedText}>{formatLastUpdated()}</Text>
@@ -92,19 +86,19 @@ export default function RatesScreen() {
             <Text style={[styles.statusBannerText, { color: sourceTone }]}>{rateData.sourceLabel}</Text>
             <Text style={styles.statusBannerSubtext}>
               {rateData.source === 'live'
-                ? 'Freshly fetched from the pricing API.'
+                ? 'Latest market price.'
                 : rateData.source === 'cache'
-                  ? 'Using the most recent saved price because a fresh fetch was not needed or was unavailable.'
-                  : 'Using a built-in estimate until a live or cached rate becomes available.'}
+                  ? 'Showing the last saved price.'
+                  : 'Estimated price. Live data is unavailable.'}
             </Text>
           </View>
         )}
 
         <View style={styles.spotCard}>
-          <View style={styles.spotAccent} />
-          <Text style={styles.spotLabel}>24K SPOT PRICE</Text>
-          <Text style={styles.spotValue}>
-            {currencySymbol}{getRateDisplay('24K').toFixed(2)}/{unitLabel}
+          <View pointerEvents="none" style={{ position: 'absolute', right: 10, top: 9 }}><GoldArt kind="bar" size={68} /></View>
+          <Text style={styles.spotLabel}>24K spot price</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.spotValue}>
+            {formatCurrency(getRateDisplay('24K'), settings.currency)}/{unitLabel}
           </Text>
           {spotChange.change !== 0 && (
             <View style={styles.spotChangeRow}>
@@ -128,7 +122,7 @@ export default function RatesScreen() {
             <View style={styles.perOunceRow}>
               <Text style={styles.perOunceLabel}>Per troy ounce</Text>
               <Text style={styles.perOunceValue}>
-                {currencySymbol}{(rateData.pricePerOunceUSD * currencyRate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {formatCurrency(rateData.pricePerOunceUSD * currencyRate, settings.currency)}
               </Text>
             </View>
           )}
@@ -137,7 +131,7 @@ export default function RatesScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <BarChart3 size={16} color={Colors.gold} />
-            <Text style={styles.sectionTitle}>ALL PURITIES</Text>
+            <Text style={styles.sectionTitle}>Price by purity</Text>
           </View>
 
           {PURITIES.map((p) => {
@@ -158,7 +152,7 @@ export default function RatesScreen() {
                 </View>
                 <View style={styles.rateRight}>
                   <Text style={styles.rateValue}>
-                    {currencySymbol}{rate.toFixed(2)}/{unitLabel}
+                    {formatCurrency(rate, settings.currency)}/{unitLabel}
                   </Text>
                   {ch.change !== 0 && (
                     <View style={[styles.rateBadge, isPositive ? styles.rateBadgeGreen : styles.rateBadgeRed]}>
@@ -184,7 +178,7 @@ export default function RatesScreen() {
           </Text>
         </View>
       </ScrollView>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -195,15 +189,15 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingBottom: 100,
+    paddingBottom: 28,
   },
   title: {
     fontFamily: Colors.fontDisplay,
-    fontSize: 42,
-    fontWeight: '500' as const,
+    fontSize: 29,
+    fontWeight: '800',
     color: Colors.textPrimary,
     marginTop: 12,
-    letterSpacing: 0,
+    letterSpacing: -0.65,
   },
   lastUpdated: {
     flexDirection: 'row',
@@ -221,7 +215,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.card,
     borderRadius: Colors.radiusLg,
     padding: 14,
-    marginBottom: 16,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
   },
@@ -238,11 +232,11 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   spotCard: {
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.peach,
     borderRadius: Colors.radiusLg,
-    padding: 20,
-    marginBottom: 24,
-    borderWidth: 1,
+    padding: 17,
+    marginBottom: 16,
+    borderWidth: 0,
     borderColor: Colors.cardBorder,
     position: 'relative',
     overflow: 'hidden',
@@ -252,22 +246,23 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    height: 3,
+    height: 0,
     backgroundColor: Colors.gold,
   },
   spotLabel: {
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '500' as const,
-    color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    color: Colors.goldDark,
+    letterSpacing: 0.45,
   },
   spotValue: {
-    fontFamily: Colors.fontDisplay,
-    fontSize: 42,
-    fontWeight: '500' as const,
+    marginRight: 60,
+    fontFamily: Colors.fontNumber,
+    fontSize: 36,
+    fontWeight: '700',
     color: Colors.textPrimary,
     marginTop: 6,
-    letterSpacing: -0.5,
+    letterSpacing: -1,
   },
   spotChangeRow: {
     flexDirection: 'row',
@@ -292,7 +287,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 16,
     paddingTop: 14,
-    borderTopWidth: 1,
+    borderTopWidth: 0.5,
     borderTopColor: Colors.cardBorder,
   },
   perOunceLabel: {
@@ -307,7 +302,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   section: {
-    marginBottom: 24,
+    marginBottom: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -316,10 +311,11 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '500' as const,
+    fontSize: 22,
+    fontWeight: '700',
     color: Colors.textSecondary,
-    letterSpacing: 1.5,
+    letterSpacing: -0.4,
+    fontFamily: Colors.fontDisplay,
   },
   rateCard: {
     flexDirection: 'row',
@@ -331,6 +327,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
+    paddingVertical: 12,
   },
   rateLeft: {
     flexDirection: 'row',
@@ -340,7 +337,7 @@ const styles = StyleSheet.create({
   purityBadge: {
     width: 44,
     height: 44,
-    borderRadius: Colors.radiusMd,
+    borderRadius: 22,
     backgroundColor: Colors.goldSubtle,
     alignItems: 'center',
     justifyContent: 'center',

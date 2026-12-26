@@ -1,4 +1,6 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { GoldArt } from '@/components/GoldArt';
+import { SoftPress } from '@/components/Motion';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,25 +8,17 @@ import {
   FlatList,
   TouchableOpacity,
   TextInput,
-  Animated,
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Search, SlidersHorizontal, Plus, Gem, CircleDollarSign, RectangleHorizontal, Crown, X } from 'lucide-react-native';
+import { Search, SlidersHorizontal, Plus, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import Colors from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useGold, useActiveItems } from '@/contexts/GoldContext';
 import { formatCurrency, getItemCurrentValue } from '@/utils/calculations';
 import { CATEGORIES } from '@/constants/goldData';
 import { GoldItem, GoldCategory } from '@/types/gold';
-
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ size: number; color: string }>> = {
-  gem: Gem,
-  'circle-dollar-sign': CircleDollarSign,
-  'rectangle-horizontal': RectangleHorizontal,
-  crown: Crown,
-};
 
 type SortOption = 'date' | 'value' | 'weight' | 'name';
 
@@ -37,11 +31,6 @@ export default function HoldingsScreen() {
   const [selectedCategory, setSelectedCategory] = useState<GoldCategory | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('date');
   const [showFilters, setShowFilters] = useState(false);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
-  }, []);
 
   const filteredItems = useMemo(() => {
     let result = [...activeItems];
@@ -76,18 +65,16 @@ export default function HoldingsScreen() {
 
   const renderItem = ({ item }: { item: GoldItem }) => {
     const catInfo = CATEGORIES.find((c) => c.value === item.category);
-    const IconComp = catInfo ? CATEGORY_ICONS[catInfo.icon] : null;
     const value = getItemCurrentValue(item, settings.currency, liveRates);
 
     return (
-      <TouchableOpacity
+      <SoftPress
         style={styles.itemCard}
         onPress={() => router.push(`/item-detail?id=${item.id}`)}
-        activeOpacity={0.7}
         testID={`holding-card-${item.id}`}
       >
         <View style={styles.itemIcon}>
-          {IconComp && <IconComp size={20} color={Colors.gold} />}
+          <GoldArt kind={item.category} size={40} />
         </View>
         <View style={styles.itemInfo}>
           <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
@@ -98,7 +85,7 @@ export default function HoldingsScreen() {
         <Text style={styles.itemValue}>
           {settings.privacyMode ? '••••' : formatCurrency(value, settings.currency)}
         </Text>
-      </TouchableOpacity>
+      </SoftPress>
     );
   };
 
@@ -110,10 +97,10 @@ export default function HoldingsScreen() {
   ];
 
   return (
-    <Animated.View style={[styles.container, { paddingTop: insets.top, opacity: fadeAnim }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <Text style={styles.title}>Holdings</Text>
-        <TouchableOpacity
+        <SoftPress
           style={styles.addBtn}
           onPress={() => {
             if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -122,7 +109,7 @@ export default function HoldingsScreen() {
           testID="holdings-add-button"
         >
           <Plus size={20} color={Colors.white} />
-        </TouchableOpacity>
+        </SoftPress>
       </View>
 
       <View style={styles.searchRow}>
@@ -209,12 +196,12 @@ export default function HoldingsScreen() {
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <View style={styles.empty} testID="holdings-empty-state">
-            <Gem size={36} color={Colors.textTertiary} />
+            <GoldArt kind="jewelry" size={82} />
             <Text style={styles.emptyText}>No items found</Text>
           </View>
         }
       />
-    </Animated.View>
+    </View>
   );
 }
 
@@ -233,16 +220,16 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: Colors.fontDisplay,
-    fontSize: 42,
-    fontWeight: '500' as const,
+    fontSize: 29,
+    fontWeight: '800',
     color: Colors.textPrimary,
-    letterSpacing: 0,
+    letterSpacing: -0.65,
   },
   addBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: Colors.radiusMd,
-    backgroundColor: Colors.gold,
+    width: 44,
+    height: 44,
+    borderRadius: 28,
+    backgroundColor: Colors.textPrimary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -296,7 +283,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '500' as const,
     color: Colors.textTertiary,
-    letterSpacing: 1.5,
+    letterSpacing: 0.45,
     marginBottom: 8,
   },
   chipRow: {
@@ -307,7 +294,7 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: Colors.radiusMd,
+    borderRadius: 22,
     backgroundColor: Colors.card,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
@@ -337,7 +324,7 @@ const styles = StyleSheet.create({
   },
   list: {
     paddingHorizontal: 20,
-    paddingBottom: 100,
+    paddingBottom: 28,
   },
   itemCard: {
     flexDirection: 'row',
@@ -348,11 +335,12 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     borderWidth: 1,
     borderColor: Colors.cardBorder,
+    paddingVertical: 12,
   },
   itemIcon: {
     width: 44,
     height: 44,
-    borderRadius: Colors.radiusMd,
+    borderRadius: 50,
     backgroundColor: Colors.goldSubtle,
     alignItems: 'center',
     justifyContent: 'center',

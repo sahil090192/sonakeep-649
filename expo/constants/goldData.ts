@@ -1,7 +1,7 @@
 import { GoldCategory, GoldPurity, Currency, WeightUnit } from '@/types/gold';
 
 export const CATEGORIES: { value: GoldCategory; label: string; icon: string }[] = [
-  { value: 'jewelry', label: 'Jewelry', icon: 'gem' },
+  { value: 'jewelry', label: 'Jewellery', icon: 'gem' },
   { value: 'coin', label: 'Coin', icon: 'circle-dollar-sign' },
   { value: 'bar', label: 'Bar', icon: 'rectangle-horizontal' },
   { value: 'heirloom', label: 'Heirloom', icon: 'crown' },
@@ -41,7 +41,7 @@ export const GOLD_RATE_CHANGES: Record<GoldPurity, { change: number; percent: nu
 
 export const CURRENCY_RATES: Record<Currency, number> = {
   USD: 1,
-  INR: 83.12,
+  INR: 94.25,
   AED: 3.67,
 };
 

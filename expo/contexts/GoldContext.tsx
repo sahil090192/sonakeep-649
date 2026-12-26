@@ -139,6 +139,13 @@ export const [GoldProvider, useGold] = createContextHook(() => {
     saveSettingsData(newSettings);
   }, [settings, saveSettingsData]);
 
+  const refreshRates = useCallback(async () => {
+    console.log('[GoldContext] Force-refreshing gold rates...');
+    const result = await getGoldRates({ forceRefresh: true });
+    queryClient.setQueryData(['gold-rates'], result);
+    return result;
+  }, [queryClient]);
+
   const portfolio = useMemo(
     () => calculatePortfolio(items, settings.currency, settings.weightUnit, liveRates, dailyChangePerGram24K),
     [items, settings.currency, settings.weightUnit, liveRates, dailyChangePerGram24K]
@@ -161,6 +168,7 @@ export const [GoldProvider, useGold] = createContextHook(() => {
     dailyChangePerGram24K,
     ratesLoading,
     rateData,
+    refreshRates,
   };
 });
 

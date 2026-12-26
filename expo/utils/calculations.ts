@@ -89,6 +89,21 @@ export function calculatePortfolio(
 export function formatCurrency(amount: number, currency: Currency): string {
   const symbols: Record<Currency, string> = { USD: '$', INR: '₹', AED: 'د.إ' };
   const symbol = symbols[currency];
+
+  if (currency === 'INR') {
+    const absAmount = Math.abs(amount);
+    const sign = amount < 0 ? '-' : '';
+
+    if (absAmount >= 10000000) {
+      return `${sign}${symbol}${(absAmount / 10000000).toFixed(2)}Cr`;
+    }
+    if (absAmount >= 100000) {
+      return `${sign}${symbol}${(absAmount / 100000).toFixed(2)}L`;
+    }
+
+    return `${sign}${symbol}${absAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
   if (amount >= 1000000) {
     return `${symbol}${(amount / 1000000).toFixed(2)}M`;
   }
