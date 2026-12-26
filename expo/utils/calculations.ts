@@ -131,3 +131,19 @@ export function basisIn(item: GoldItem, target: Currency): number | null {
   const result = amount / fx[source] * fx[target];
   return Number.isFinite(result) && result > 0 ? result : null;
 }
+
+export function coveredReturn(items: GoldItem[], currency: Currency, rates?: Record<GoldPurity, number>) {
+  let gain = 0;
+  let count = 0;
+  let estimates = 0;
+  for (const item of items) {
+    if (item.status !== 'active') continue;
+    const basis = basisIn(item, currency);
+    const value = getItemCurrentValue(item, currency, rates);
+    if (basis === null || !Number.isFinite(value)) continue;
+    gain += value - basis;
+    count++;
+    if (item.basisSource === 'estimate') estimates++;
+  }
+  return { gain, count, estimates };
+}

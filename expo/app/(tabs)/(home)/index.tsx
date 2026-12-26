@@ -23,7 +23,7 @@ import { Eye, EyeOff, Plus, TrendingUp, TrendingDown, Weight, Layers, ChartNoAxe
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useGold, useActiveItems } from '@/contexts/GoldContext';
-import { formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
+import { coveredReturn, formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
 import { CATEGORIES } from '@/constants/goldData';
 import { GoldItem, GoldCategory } from '@/types/gold';
 
@@ -98,10 +98,9 @@ export default function DashboardScreen() {
   const getCategoryCount = (category: string) =>
     activeItems.filter((i) => i.category === category).length;
 
-  const totalPurchaseBasis = activeItems.reduce((sum, item) => sum + (item.purchasePrice || 0), 0);
-  const totalGainLoss = portfolio.totalValue - totalPurchaseBasis;
+  const { gain: totalGainLoss, count: covered, estimates } = coveredReturn(activeItems, settings.currency, liveRates);
   const gainLossIsPositive = totalGainLoss >= 0;
-  const hasCostBasis = !!rateData && totalPurchaseBasis > 0;
+  const hasCostBasis = covered > 0;
   const ratePerGram24K = rateData
     ? rateData.rates['24K']
     : null;
@@ -189,6 +188,7 @@ export default function DashboardScreen() {
           </LinearGradient>
 
           {activeItems.length > 0 && (
+            <>
             <PortfolioMetrics
               weight={settings.privacyMode ? '••' : formatWeight(portfolio.totalWeight, settings.weightUnit)}
               pieces={portfolio.itemCount}
@@ -197,6 +197,13 @@ export default function DashboardScreen() {
                 : '—'}
               loss={!settings.privacyMode && hasCostBasis && !gainLossIsPositive}
             />
+            {!settings.privacyMode && rateData && (
+              <Text style={styles.coverage}>
+                Gain / loss covers {covered} of {activeItems.length} pieces{estimates ? ' · ' + estimates + ' estimated' : ''}
+                {covered < activeItems.length ? ' · Check purchase prices and FX in Holdings' : ''}
+              </Text>
+            )}
+            </>
           )}
 
           <View style={styles.categoryPanel}>
@@ -547,6 +554,7 @@ const styles = StyleSheet.create({
     color: '#FFF5ED',
     letterSpacing: 0,
   },
+  coverage: { color: Colors.textSecondary, fontSize: 12, marginBottom: 12, paddingHorizontal: 6 },
   metricsRow: {
     flexDirection: 'row',
     marginBottom: 12,
