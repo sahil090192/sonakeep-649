@@ -1,7 +1,6 @@
 import { GoldItem, GoldPurity, PortfolioSummary, Currency, WeightUnit } from '@/types/gold';
 import {
   PURITIES,
-  CURRENCY_RATES,
   GRAMS_PER_OUNCE,
 } from '@/constants/goldData';
 
@@ -17,25 +16,25 @@ export function getWeightInGrams(item: GoldItem): number {
 
 export function getItemCurrentValue(
   item: GoldItem,
-  currency: Currency,
+  _currency: Currency,
   liveRates?: Record<GoldPurity, number>
 ): number {
   const weightInGrams = getWeightInGrams(item);
-  const rateUSD = liveRates ? liveRates[item.purity] : Number.NaN;
-  const currencyRate = CURRENCY_RATES[currency];
-  return weightInGrams * rateUSD * currencyRate;
+  const localRate = liveRates ? liveRates[item.purity] : Number.NaN;
+
+  return weightInGrams * localRate;
 }
 
 export function getItemDailyChange(
   item: GoldItem,
-  currency: Currency,
+  _currency: Currency,
   dailyChangePerGram24K: number
 ): number {
   const weightInGrams = getWeightInGrams(item);
-  const purityFactor = getPurityFactor(item.purity) / 0.999;
+  const purityFactor = getPurityFactor(item.purity);
   const changePerGram = dailyChangePerGram24K * purityFactor;
-  const currencyRate = CURRENCY_RATES[currency];
-  return weightInGrams * changePerGram * currencyRate;
+
+  return weightInGrams * changePerGram;
 }
 
 export function calculatePortfolio(

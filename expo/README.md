@@ -46,10 +46,8 @@ cp .env.example .env
 
 Required variables:
 
-- `EXPO_PUBLIC_METAL_PRICE_API_KEY` — used for live gold rate fetching
-- `EXPO_PUBLIC_METAL_PRICE_API_URL` — optional endpoint override; defaults to Metalprice latest rates API
-
-If the API key is not configured, SonaKeep will skip live rate fetches and fall back to cached or built-in default values.
+- `EXPO_PUBLIC_PRICING_ORIGIN` — public HTTPS origin of the SonaKeep Worker. No provider credentials belong in Expo.
+- Without a configured service the inventory still works. Unavailable market values show a dash.
 
 ### Start the app
 
@@ -92,19 +90,9 @@ Run this once per app/account if the project has not been connected to EAS befor
 bunx eas-cli build:configure
 ```
 
-### Set EAS secrets for build-time environment variables
+### Configure pricing
 
-At minimum, configure the Metalprice API key in EAS so cloud builds can fetch live gold rates:
-
-```bash
-bunx eas-cli secret:create --scope project --name EXPO_PUBLIC_METAL_PRICE_API_KEY --value <your_api_key>
-```
-
-If you intentionally need a non-default endpoint, also configure:
-
-```bash
-bunx eas-cli secret:create --scope project --name EXPO_PUBLIC_METAL_PRICE_API_URL --value https://api.metalpriceapi.com/v1/latest
-```
+Follow [the pricing release checklist](../pricing/README.md). Configure only the public service origin in EAS.
 
 ### Build commands
 

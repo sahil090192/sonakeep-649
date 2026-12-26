@@ -24,7 +24,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useGold, useActiveItems } from '@/contexts/GoldContext';
 import { formatCurrency, formatWeight, getItemCurrentValue, getItemDailyChange } from '@/utils/calculations';
-import { CATEGORIES, CURRENCY_RATES } from '@/constants/goldData';
+import { CATEGORIES } from '@/constants/goldData';
 import { GoldItem, GoldCategory } from '@/types/gold';
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -103,7 +103,7 @@ export default function DashboardScreen() {
   const gainLossIsPositive = totalGainLoss >= 0;
   const hasCostBasis = !!rateData && totalPurchaseBasis > 0;
   const ratePerGram24K = rateData
-    ? rateData.pricePerGramUSD_24K * CURRENCY_RATES[settings.currency]
+    ? rateData.rates['24K']
     : null;
   const categoryMix = CATEGORIES.map((cat) => {
     const amount = activeItems
@@ -124,7 +124,7 @@ export default function DashboardScreen() {
   const balance = settings.privacyMode ? '••••••' : formatCurrency(portfolio.totalValue, settings.currency);
   // Show the same metal price basis as Rates, without rounding to lakhs.
   const jewelleryQuote = settings.currency === 'INR' && liveRates && Number.isFinite(liveRates['22K'])
-    ? settings.privacyMode ? '••••' : '₹' + Math.round(liveRates['22K'] * CURRENCY_RATES.INR * 10).toLocaleString('en-IN')
+    ? settings.privacyMode ? '••••' : '₹' + Math.round(liveRates['22K'] * 10).toLocaleString('en-IN')
     : null;
   const quote = settings.privacyMode ? '••••' : ratePerGram24K === null ? '—' : formatCurrency(ratePerGram24K, settings.currency);
 
@@ -172,18 +172,18 @@ export default function DashboardScreen() {
             <UpdatedValue value={balance} hidden={settings.privacyMode}>
               <Text style={styles.portfolioValue} numberOfLines={1} adjustsFontSizeToFit>{balance}</Text>
             </UpdatedValue>
-            {activeItems.length > 0 && rateData && !settings.privacyMode ? (
+            {activeItems.length > 0 && rateData && rateData.source === 'live' && Number.isFinite(portfolio.dailyChange) && !settings.privacyMode ? (
               <View style={styles.changeRow}>
                 {isPositive ? <TrendingUp size={16} color="#FFF6D1" /> : <TrendingDown size={16} color="#FFE1D9" />}
                 <Text style={[styles.changeText, { color: isPositive ? '#FFF6D1' : '#FFE1D9' }]}>
                   {isPositive ? '+' : '−'}{formatCurrency(Math.abs(portfolio.dailyChange), settings.currency)} ({portfolio.dailyChangePercent.toFixed(2)}%)
                 </Text>
-                <Text style={styles.changePeriod}>today</Text>
+                <Text style={styles.changePeriod}>vs prior UTC close</Text>
               </View>
             ) : (
               <View style={styles.changeRow}>
                 <LockKeyhole size={13} color="#FFF5ED" />
-                <Text style={styles.changePeriod}>{settings.privacyMode ? 'Values hidden' : !rateData ? 'Price unavailable' : 'Stored on this device'}</Text>
+                <Text style={styles.changePeriod}>{settings.privacyMode ? 'Values hidden' : !rateData ? 'Price unavailable' : rateData.sourceLabel}</Text>
               </View>
             )}
           </LinearGradient>
@@ -443,7 +443,7 @@ function RecentItemRow({
           {privacyMode ? '••••' : formatCurrency(value, currency)}
         </Text>
         <Text style={[styles.recentItemChange, isPositive ? styles.changeTextGreen : styles.changeTextRed]}>
-          {privacyMode || !rates ? '' : (isPositive ? '+' : '') + change.toFixed(2)}
+          {privacyMode || !rates || !Number.isFinite(change) ? '' : (isPositive ? '+' : '') + change.toFixed(2)}
         </Text>
       </View>
     </SoftPress>

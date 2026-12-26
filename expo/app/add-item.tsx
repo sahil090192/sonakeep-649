@@ -18,7 +18,7 @@ import { X, ChevronDown, Calendar, MapPin, FileText, Check } from 'lucide-react-
 import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useGold } from '@/contexts/GoldContext';
-import { CATEGORIES, PURITIES, CURRENCIES, CURRENCY_RATES, GRAMS_PER_OUNCE } from '@/constants/goldData';
+import { CATEGORIES, PURITIES, CURRENCIES, GRAMS_PER_OUNCE } from '@/constants/goldData';
 import { GoldCategory, GoldPurity, GoldItem } from '@/types/gold';
 import { getHistoricalGoldRate } from '@/utils/goldRateService';
 import { formatCurrency } from '@/utils/calculations';
@@ -146,14 +146,9 @@ export default function AddItemScreen() {
     setBasisMessage(`Looking up gold on ${basisDate}...`);
 
     try {
-      const historicalRate = await getHistoricalGoldRate(basisDate);
-      if (historicalRate.source !== 'live') {
-        setBasisMessage(`Could not estimate from the API yet: ${historicalRate.sourceLabel}.`);
-        return;
-      }
-
+      const historicalRate = await getHistoricalGoldRate(basisDate, settings.currency);
       const weightInGrams = settings.weightUnit === 'ounces' ? numericWeight * GRAMS_PER_OUNCE : numericWeight;
-      const estimatedPrice = weightInGrams * historicalRate.rates[purity] * CURRENCY_RATES[settings.currency];
+      const estimatedPrice = weightInGrams * historicalRate.rates[purity];
       setPurchasePrice(estimatedPrice.toFixed(2));
       setBasisMessage(`Estimated ${formatCurrency(estimatedPrice, settings.currency)} from ${basisDate} ${purity} gold.`);
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

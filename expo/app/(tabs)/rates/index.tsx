@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TrendingUp, TrendingDown, BarChart3, Clock, Wifi, WifiOff } from 'lucide-react-native';
 import { Colors } from '@/constants/colors';
 import { useGold } from '@/contexts/GoldContext';
-import { PURITIES, CURRENCY_RATES, GRAMS_PER_OUNCE } from '@/constants/goldData';
+import { PURITIES, GRAMS_PER_OUNCE } from '@/constants/goldData';
 import { GoldPurity } from '@/types/gold';
 import { formatCurrency } from '@/utils/calculations';
 
@@ -19,22 +19,22 @@ export default function RatesScreen() {
   const insets = useSafeAreaInsets();
   const { settings, liveRates, rateData, ratesLoading, dailyChangePerGram24K } = useGold();
 
-  const currencyRate = CURRENCY_RATES[settings.currency];
+
   const getRateDisplay = (purity: GoldPurity) => {
     const baseRate = liveRates ? liveRates[purity] : Number.NaN;
     if (settings.weightUnit === 'grams') {
-      return baseRate * currencyRate;
+      return baseRate;
     }
-    return baseRate * GRAMS_PER_OUNCE * currencyRate;
+    return baseRate * GRAMS_PER_OUNCE;
   };
 
   const getChangeForPurity = (purity: GoldPurity) => {
-    const factor = (PURITIES.find((p) => p.value === purity)?.factor ?? 0.999) / 0.999;
+    const factor = (PURITIES.find((p) => p.value === purity)?.factor ?? 0.999);
     const changePerGram = dailyChangePerGram24K * factor;
     if (settings.weightUnit === 'grams') {
-      return { change: changePerGram * currencyRate, percent: rateData?.dailyChangePercent ?? 0 };
+      return { change: changePerGram, percent: rateData?.dailyChangePercent ?? 0 };
     }
-    return { change: changePerGram * GRAMS_PER_OUNCE * currencyRate, percent: rateData?.dailyChangePercent ?? 0 };
+    return { change: changePerGram * GRAMS_PER_OUNCE, percent: rateData?.dailyChangePercent ?? 0 };
   };
 
   const unitLabel = settings.weightUnit === 'grams' ? 'g' : 'oz';
@@ -86,7 +86,7 @@ export default function RatesScreen() {
             <Text style={[styles.statusBannerText, { color: sourceTone }]}>{rateData.sourceLabel}</Text>
             <Text style={styles.statusBannerSubtext}>
               {rateData.source === 'live'
-                ? 'Latest market price.'
+                ? 'International metal value. Changes compare with the previous UTC close.'
                 : rateData.source === 'cache'
                   ? 'Showing the last saved price.'
                   : 'No verified price available.'}
@@ -100,7 +100,7 @@ export default function RatesScreen() {
           <Text numberOfLines={1} adjustsFontSizeToFit style={styles.spotValue}>
             {formatCurrency(getRateDisplay('24K'), settings.currency)}/{unitLabel}
           </Text>
-          {spotChange.change !== 0 && (
+          {Number.isFinite(spotChange.change) && (
             <View style={styles.spotChangeRow}>
               {spotIsPositive ? (
                 <TrendingUp size={14} color={Colors.green} />
@@ -112,9 +112,9 @@ export default function RatesScreen() {
               </Text>
             </View>
           )}
-          {spotChange.change === 0 && (
+          {!Number.isFinite(spotChange.change) && (
             <View style={styles.spotChangeRow}>
-              <Text style={styles.noChangeText}>Daily change becomes available after at least two stored rate points.</Text>
+              <Text style={styles.noChangeText}>Prior UTC close unavailable.</Text>
             </View>
           )}
 
@@ -122,7 +122,7 @@ export default function RatesScreen() {
             <View style={styles.perOunceRow}>
               <Text style={styles.perOunceLabel}>Per troy ounce</Text>
               <Text style={styles.perOunceValue}>
-                {formatCurrency(rateData.pricePerOunceUSD * currencyRate, settings.currency)}
+                {formatCurrency(rateData.pricePerOunceUSD * rateData.fx, settings.currency)}
               </Text>
             </View>
           )}
@@ -154,7 +154,7 @@ export default function RatesScreen() {
                   <Text style={styles.rateValue}>
                     {formatCurrency(rate, settings.currency)}/{unitLabel}
                   </Text>
-                  {ch.change !== 0 && (
+                  {Number.isFinite(ch.change) && (
                     <View style={[styles.rateBadge, isPositive ? styles.rateBadgeGreen : styles.rateBadgeRed]}>
                       {isPositive ? (
                         <TrendingUp size={10} color={Colors.green} />

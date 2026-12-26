@@ -5,7 +5,7 @@ Use this checklist for pre-TestFlight validation and release-candidate verificat
 ## Test setup
 
 - Run the latest target branch locally or install the latest preview build
-- Verify `.env` contains a valid `EXPO_PUBLIC_METAL_PRICE_API_KEY` when testing live-rate behavior
+- Verify `.env` contains a valid `EXPO_PUBLIC_PRICING_ORIGIN` when testing live-rate behavior
 - Run at least one pass on a small iPhone-sized device and one pass on a larger iPhone size
 - Start one pass from a fresh install / empty storage state
 - Start another pass with several existing items already stored

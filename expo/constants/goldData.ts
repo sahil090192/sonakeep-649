@@ -25,10 +25,4 @@ export const WEIGHT_UNITS: { value: WeightUnit; label: string; abbr: string }[] 
   { value: 'ounces', label: 'Troy Ounces', abbr: 'oz' },
 ];
 
-export const CURRENCY_RATES: Record<Currency, number> = {
-  USD: 1,
-  INR: 94.25,
-  AED: 3.67,
-};
-
-export const GRAMS_PER_OUNCE = 31.1035;
+export const GRAMS_PER_OUNCE = 31.1034768;
