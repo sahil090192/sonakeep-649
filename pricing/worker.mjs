@@ -39,8 +39,14 @@ async function archive(env, first, last) {
     await env.PRICES.put(key, JSON.stringify({ ...existing, ...rows }));
   }
 }
+// Explicit operational attestation. Never infer permission from a paid API response.
+function licensed(env) {
+  return env.RIGHTS_APPROVED === 'yes' && validDate(env.HISTORY_START)
+    && validDate(env.RIGHTS_UNTIL) && date(Date.now()) < env.RIGHTS_UNTIL;
+}
 export default {
   async scheduled(event, env) {
+    if (!licensed(env)) throw Error('Pricing rights not confirmed');
     const now = event.scheduledTime;
     const data = await provider(env, 'latest');
     const latest = normalize(data.rates, data.timestamp * 1000);
@@ -63,15 +69,22 @@ export default {
     }
   },
   async fetch(request, env) {
+    if (!licensed(env)) return new Response(null, { status: 403 });
     const { pathname, search } = new URL(request.url);
     const key = pathname.slice(1);
     if (request.method !== 'GET' || search || (key !== 'latest' && !validDate(key))) {
       return new Response(null, { status: 400 });
     }
     const read = async day => (await env.PRICES.get('year:' + day.slice(0,4), 'json'))?.[day];
+    if (key !== 'latest' && (key < env.HISTORY_START || key >= date(Date.now()))) {
+      return new Response(null, { status: 404 });
+    }
     const quote = key === 'latest' ? await env.PRICES.get(key, 'json') : await read(key);
     if (!quote) return new Response(null, { status: 404 });
+    const expires = Math.min(Date.parse(env.RIGHTS_UNTIL),
+      key === 'latest' ? quote.timestamp + 4 * DAY : Date.now() + 30 * DAY);
+    if (expires <= Date.now()) return new Response(null, { status: 410 });
     const previous = key === 'latest' ? await read(date(quote.timestamp - DAY)) : undefined;
-    return Response.json({ quote, previous, expires: Date.now() + (key === 'latest' ? 4 : 30) * DAY }, { headers: { 'Cache-Control': 'private, max-age=300' } });
+    return Response.json({ quote, previous, expires }, { headers: { 'Cache-Control': 'private, max-age=300' } });
   },
 };
