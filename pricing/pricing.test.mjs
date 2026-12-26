@@ -188,3 +188,12 @@ test('reject ambiguous timestamps and malformed decimal strings from history',as
   for(row of [{day:'2024-01-02 04:00:00',avg_price:'2100'}, {day:'2024-01-02',avg_price:'2100 USD'}])
     await assert.rejects(history('test','2024-01-01','2024-01-31'));
 });
+test('exclude the preceding business day supplied for New Year without carrying FX forward',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>Response.json(url.pathname==='/v2/rates'
+    ? [...fx('1989-12-29'),fx('1990-01-02')[1]]
+    : [{day:'1990-01-01',avg_price:399},{day:'1990-01-02',avg_price:400}]));
+  const rows=await history('test','1990-01-01','1990-01-02');
+  assert.equal(rows['1990-01-01'].INR,undefined);
+  assert.equal(rows['1990-01-02'].INR,82);
+  assert.equal(rows['1990-01-02'].AED,undefined);
+});

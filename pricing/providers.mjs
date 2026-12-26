@@ -19,7 +19,10 @@ export async function exchange(first, last) {
     { base: 'USD', quotes: 'INR,AED', from: first, to: last });
   const rates = {};
   for (const r of rows) {
-    if (!validDate(r.date) || r.date < first || r.date > last || r.base !== 'USD' ||
+    // Frankfurter may prepend the preceding business day for a holiday.
+    // Never carry it forward or attach it to another date.
+    if (validDate(r.date) && r.date < first) continue;
+    if (!validDate(r.date) || r.date > last || r.base !== 'USD' ||
         !['INR','AED'].includes(r.quote) || !positive(r.rate) || rates[r.date]?.[r.quote])
       throw Error('Invalid or duplicate FX observation');
     (rates[r.date] ??= {})[r.quote] = r.rate;
