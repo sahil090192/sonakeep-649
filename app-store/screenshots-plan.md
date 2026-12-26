@@ -90,6 +90,6 @@ Start tracking your gold collection in minutes.
 - [ ] Use final app icon and branding
 - [ ] No debug banners or dev overlays
 - [ ] No placeholder text
-- [ ] No broken timestamps or fallback states unless intentionally shown
+- [ ] No broken timestamps or unavailable states unless intentionally shown
 - [ ] No embarrassing demo notes or locations
 - [ ] Align captions with actual visible UI

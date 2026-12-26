@@ -7,7 +7,7 @@ SonaKeep is a local-first utility app for tracking physical gold holdings.
 - User-entered holdings and settings are stored on-device using local persistence.
 - The app does not require account creation in the current version.
 - The app does not include advertising or user-tracking SDKs in the current version.
-- The app fetches public gold pricing data to estimate valuation and clearly labels whether the data shown is live, cached, or fallback.
+- The app fetches public gold pricing data to estimate valuation and clearly labels whether the data shown is recent, cached, or unavailable.
 - Biometric lock is optional and user-enabled on supported devices.
 
 ### If you are testing core flows
