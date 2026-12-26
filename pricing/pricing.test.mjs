@@ -172,3 +172,13 @@ test('local quote preserves 24K, normalizes purity once and hides market moves',
   assert.equal(app.manualQuote({perGram:-5,savedAt:now}),null);
   assert.equal(app.manualQuote(),null);
 });
+test('sparse currencies average matched dates only, below threshold remains unavailable',()=>{
+  const rows={};
+  for(let i=1;i<=13;i++){
+    const key='1995-01-'+String(i).padStart(2,'0');
+    rows[key]={oz:i===13?500:400, INR:i<=12?32:undefined, AED:i<=11?3.67:undefined};
+  }
+  const q=monthly(rows,'1995-01','1995-02-01');
+  close(q.oz*q.INR,400*32);
+  assert.equal(q.AED,undefined);
+});

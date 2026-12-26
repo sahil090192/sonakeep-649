@@ -45,9 +45,11 @@ export function monthly(rows, month, today) {
   const total = sample.reduce((n,q) => n+q.oz, 0);
   const quote = { timestamp: Date.parse(month+'-01'), oz: total/sample.length, receiptFx: {} };
   for (const c of ['INR','AED']) {
-    if (!sample.every(q => q[c])) continue;
-    quote[c] = sample.reduce((n,q) => n + q.oz*q[c], 0)/total;
-    quote.receiptFx[c] = sample.reduce((n,q) => n + q[c], 0)/sample.length;
+    const paired = sample.filter(q => q[c]);
+    if (paired.length < 12) continue;
+    const localMean = paired.reduce((n,q) => n + q.oz*q[c], 0)/paired.length;
+    quote[c] = localMean/quote.oz;
+    quote.receiptFx[c] = paired.reduce((n,q) => n + q[c], 0)/paired.length;
   }
   return quote;
 }
