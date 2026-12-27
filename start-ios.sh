@@ -11,7 +11,16 @@ let target=list.find(d=>d.name==="iPhone 18 Pro Max" && d.state==="Booted") ||
 if(!target) throw Error("Install an iPhone simulator in Xcode first.");
 console.log(target.udid)')
 xcrun simctl bootstatus "$device" -b
-open -a Simulator --args -CurrentDeviceUDID "$device"
+# Xcode 27 moved simulator windows into DeviceHub. Open only after boot.
+developer=$(xcode-select -p)
+hub="$(dirname "$developer")/Applications/DeviceHub.app"
+if [[ -d "$hub" ]]; then
+  open -a "$hub" "devices://device/open?id=$device" || open "devices://device/open?id=$device"
+elif [[ -d "$developer/Applications/Simulator.app" ]]; then
+  open -a "$developer/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
+else
+  open "devices://device/open?id=$device" || open -a Simulator --args -CurrentDeviceUDID "$device"
+fi
 if ! xcrun simctl get_app_container "$device" host.exp.Exponent app >/dev/null 2>&1; then
   xcrun simctl install "$device" "$HOME/.expo/ios-simulator-app-cache/Expo-Go-54.0.6.tar.app"
 fi
